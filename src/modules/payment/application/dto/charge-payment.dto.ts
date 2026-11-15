@@ -143,6 +143,24 @@ export class ChargePaymentDto {
   preferredProvider?: PSPProvider;
 
   @ApiPropertyOptional({
+    example: 'fp_9f8a7b6c',
+    description:
+      'Opaque device fingerprint ID computed by the checkout page (never raw browser signal data) — see DeviceFingerprintPort. Used for velocity/device-risk scoring, not for anything else.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  deviceFingerprintId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Optional raw signal metadata the checkout page may also send alongside deviceFingerprintId, for the self-hosted DeviceFingerprintPort adapter's own consistency checks (e.g. navigator.webdriver, userAgent). Ignored by the mock adapter.",
+  })
+  @IsOptional()
+  @IsObject()
+  deviceSignalMetadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
     example: { campaign: 'summer_sale', source: 'mobile_app' },
     description: 'Custom metadata key-value pairs',
   })

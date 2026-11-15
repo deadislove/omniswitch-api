@@ -558,6 +558,21 @@ export class StripePSPAdapter extends PSPAdapterPort {
     }
   }
 
+  /**
+   * Stripe's Dispute object has no pre-arbitration/arbitration stage at
+   * all — confirmed against https://docs.stripe.com/api/disputes/object's
+   * `status` enum (`warning_needs_response`/`warning_under_review`/
+   * `warning_closed`/`needs_response`/`under_review`/
+   * `appeal_needs_response`/`appeal_under_review`/`won`/`lost`/`prevented`,
+   * nothing else). `Dispute.openPreArbitration()` already refuses to run
+   * for a `STRIPE` dispute before this would ever be reached — this throws
+   * rather than silently no-op-ing because a caller getting here anyway
+   * means that guard was bypassed, a bug worth surfacing loudly.
+   */
+  async respondToPreArbitration(): Promise<PSPDisputeEvidenceResponse> {
+    throw new Error('Stripe disputes have no pre-arbitration stage to respond to — this should never be called');
+  }
+
   // ─── HTTP Client ────────────────────────────────────────────────────────────
 
   // Bulkhead-wrapped: acquires a permit before making the actual outbound

@@ -33,6 +33,20 @@ export class RedisCacheAdapter extends CachePort implements OnModuleDestroy {
     this.client.on('connect', () => this.logger.log('Redis connected'));
     this.client.on('error', (err) => this.logger.error('Redis error', err));
     this.client.on('ready', () => this.logger.log('Redis ready'));
+
+    // Same atomic INCR-then-conditionally-PEXPIRE script RedisThrottlerStorage
+    // uses, for the same reason — see incrWithWindow()'s own docblock in
+    // CachePort for why two separate calls would race.
+    this.client.defineCommand('cacheIncrWithWindow', {
+      numberOfKeys: 1,
+      lua: `
+        local current = redis.call("INCR", KEYS[1])
+        if current == 1 then
+          redis.call("PEXPIRE", KEYS[1], ARGV[1])
+        end
+        return current
+      `,
+    });
   }
 
   async get<T>(key: string): Promise<T | null> {
@@ -94,6 +108,10 @@ export class RedisCacheAdapter extends CachePort implements OnModuleDestroy {
       if (err) throw err;
       return result;
     });
+  }
+
+  async incrWithWindow(key: string, windowMs: number): Promise<number> {
+    return (this.client as any).cacheIncrWithWindow(key, windowMs);
   }
 
   getClient(): Redis {

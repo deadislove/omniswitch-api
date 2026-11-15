@@ -142,3 +142,115 @@ export function autoContestEvidenceFor(reason?: string): string {
 export function evidenceGuidanceFor(reason?: string): string {
   return (reason && EVIDENCE_GUIDANCE[reason]) || DEFAULT_EVIDENCE_GUIDANCE;
 }
+
+/**
+ * Internal normalized reason category — exists because Stripe's `reason`
+ * field is already Stripe's *own* normalized taxonomy (confirmed against
+ * https://docs.stripe.com/api/disputes/object — `bank_cannot_process`/
+ * `check_returned`/`credit_not_processed`/`customer_initiated`/
+ * `debit_not_authorized`/`duplicate`/`fraudulent`/`general`/
+ * `incorrect_account_details`/`insufficient_funds`/`noncompliant`/
+ * `product_not_received`/`product_unacceptable`/`subscription_canceled`/
+ * `unrecognized`), while Adyen's `chargebackReasonCode` exposes the raw
+ * network code (e.g. Visa's `10.4`) — confirmed these are genuinely
+ * different abstraction levels, not two dialects of the same thing. This
+ * category is what `decidePreArbitrationAction()` below reasons over,
+ * instead of either PSP's raw `reason` string directly.
+ */
+export type DisputeReasonCategory = 'FRAUD' | 'AUTHORIZATION' | 'PROCESSING_ERROR' | 'CONSUMER_DISPUTE' | 'UNKNOWN';
+
+const STRIPE_REASON_CATEGORY: Record<string, DisputeReasonCategory> = {
+  fraudulent: 'FRAUD',
+  unrecognized: 'FRAUD',
+  debit_not_authorized: 'AUTHORIZATION',
+  incorrect_account_details: 'AUTHORIZATION',
+  insufficient_funds: 'AUTHORIZATION',
+  duplicate: 'PROCESSING_ERROR',
+  credit_not_processed: 'PROCESSING_ERROR',
+  bank_cannot_process: 'PROCESSING_ERROR',
+  check_returned: 'PROCESSING_ERROR',
+  noncompliant: 'PROCESSING_ERROR',
+  product_not_received: 'CONSUMER_DISPUTE',
+  product_unacceptable: 'CONSUMER_DISPUTE',
+  subscription_canceled: 'CONSUMER_DISPUTE',
+  customer_initiated: 'CONSUMER_DISPUTE',
+  general: 'UNKNOWN',
+};
+
+// Illustrative, not exhaustive — covers the real, commonly-seen Visa/
+// Mastercard codes, same "verified against real sources, expand as real
+// codes are seen in production" posture as decline-code-classifier.ts's
+// own docblock. Visa's dotted codes are matched by prefix (10.x/11.x/
+// 12.x/13.x are the four real top-level categories); Mastercard's
+// 4-digit codes are an explicit lookup since they don't share a numeric
+// prefix pattern the way Visa's do.
+const MASTERCARD_REASON_CATEGORY: Record<string, DisputeReasonCategory> = {
+  '4837': 'FRAUD', // No Cardholder Authorization
+  '4840': 'FRAUD', // Fraudulent Processing of Transactions
+  '4847': 'FRAUD', // Counterfeit Transaction Magnetic Stripe POS Fraud
+  '4849': 'PROCESSING_ERROR', // Questionable Merchant Activity
+  '4863': 'FRAUD', // Cardholder Does Not Recognize-Potential Fraud
+  '4870': 'FRAUD', // Chip Liability Shift
+  '4871': 'FRAUD', // Chip/PIN Liability Shift
+  '4808': 'AUTHORIZATION', // Authorization-Related Chargeback
+  '4812': 'AUTHORIZATION', // Account Number Not on File
+  '4834': 'PROCESSING_ERROR', // Duplicate Processing
+  '4842': 'PROCESSING_ERROR', // Late Presentment
+  '4846': 'PROCESSING_ERROR', // Correct Transaction Currency Code Not Provided
+  '4850': 'PROCESSING_ERROR', // Credit Posted as a Purchase
+  '4860': 'PROCESSING_ERROR', // Credit/Debit Posted Incorrectly
+  '4841': 'CONSUMER_DISPUTE', // Canceled Recurring Transaction
+  '4853': 'CONSUMER_DISPUTE', // Cardholder Dispute
+  '4855': 'CONSUMER_DISPUTE', // Goods or Services Not Provided
+};
+
+/**
+ * `pspProvider`/`reason` rather than just `reason` alone — the same raw
+ * string means different things depending on which PSP produced it (see
+ * this module's own docblock above), so the category function has to
+ * know which taxonomy it's reading.
+ */
+export function categorizeDisputeReason(pspProvider: 'STRIPE' | 'ADYEN', reason?: string): DisputeReasonCategory {
+  if (!reason) return 'UNKNOWN';
+  if (pspProvider === 'STRIPE') {
+    return STRIPE_REASON_CATEGORY[reason] ?? 'UNKNOWN';
+  }
+  // ADYEN — reason is a raw Visa/Mastercard network code.
+  if (/^1[0-3]\./.test(reason)) {
+    if (reason.startsWith('10.')) return 'FRAUD';
+    if (reason.startsWith('11.')) return 'AUTHORIZATION';
+    if (reason.startsWith('12.')) return 'PROCESSING_ERROR';
+    return 'CONSUMER_DISPUTE'; // 13.x
+  }
+  return MASTERCARD_REASON_CATEGORY[reason] ?? 'UNKNOWN';
+}
+
+export type PreArbitrationAutoDecision = 'ACCEPT' | 'DECLINE' | 'MANUAL_REVIEW';
+
+/**
+ * Whether to auto-accept (concede the loss now, no further cost), auto-
+ * decline (escalate to scheme arbitration — commits to a filing fee, so
+ * only for cases with a real chance), or leave to an operator. Adyen-only
+ * in practice (see `Dispute.openPreArbitration()`'s own docblock), but
+ * this function itself is PSP-agnostic — it reasons over the normalized
+ * category, not Adyen's raw codes directly.
+ *
+ * Deliberately conservative on `FRAUD`: the issuer already rejected the
+ * merchant's first defense to reach pre-arbitration at all, and a fraud
+ * claim rarely gets stronger on a second look — auto-DECLINE (committing
+ * to an arbitration fee) is never recommended for `FRAUD`, only
+ * ACCEPT-if-cheap or MANUAL_REVIEW otherwise. `PROCESSING_ERROR`/
+ * `CONSUMER_DISPUTE` are exactly the categories `AUTO_CONTESTABLE_REASONS`
+ * above already treats as template-winnable at the representment stage —
+ * same reasoning extends to recommending escalation here.
+ */
+export function decidePreArbitrationAction(
+  amount: Money,
+  category: DisputeReasonCategory,
+  autoAcceptThresholdMajorUnits: number = DEFAULT_AUTO_ACCEPT_THRESHOLD_MAJOR_UNITS,
+): PreArbitrationAutoDecision {
+  if (amount.amount < autoAcceptThresholdMajorUnits) return 'ACCEPT';
+  if (category === 'FRAUD') return 'MANUAL_REVIEW';
+  if (category === 'PROCESSING_ERROR' || category === 'CONSUMER_DISPUTE') return 'DECLINE';
+  return 'MANUAL_REVIEW';
+}

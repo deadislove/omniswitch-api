@@ -62,7 +62,13 @@ export class WebhookProcessingService {
         // PaymentIntent id (obj.payment_intent) so a later charge.dispute.closed
         // event (which only carries the dispute id rather than the PaymentIntent id)
         // can still find this dispute record.
-        await this.markDisputed('STRIPE', obj?.payment_intent ?? obj.id, obj.id, obj?.reason);
+        await this.markDisputed(
+          'STRIPE',
+          obj?.payment_intent ?? obj.id,
+          obj.id,
+          obj?.reason,
+          obj?.enhanced_eligibility_types,
+        );
         break;
       case 'charge.dispute.closed':
         // obj.status is 'won' | 'lost' | 'warning_closed' — only the first
@@ -106,15 +112,41 @@ export class WebhookProcessingService {
           // item.originalReference points back to the original payment.
           await this.markDisputed('ADYEN', item.originalReference ?? item.pspReference, item.pspReference, item.reason);
           break;
+        case 'PREARBITRATION_OPEN':
+          // item.originalReference points back to NOTIFICATION_OF_CHARGEBACK's
+          // own pspReference, i.e. this dispute's pspDisputeId — same
+          // convention as CHARGEBACK/CHARGEBACK_REVERSED below.
+          if (item.originalReference) {
+            await this.disputeService.openPreArbitrationByPspDisputeId(item.originalReference);
+          }
+          break;
+        case 'PREARBITRATION_ACCEPTED':
+        case 'PREARBITRATION_DECLINED':
+          if (item.originalReference) {
+            await this.disputeService.decidePreArbitrationByPspDisputeId(
+              item.originalReference,
+              item.eventCode === 'PREARBITRATION_ACCEPTED' ? 'ACCEPT' : 'DECLINE',
+            );
+          }
+          break;
         case 'CHARGEBACK':
         case 'CHARGEBACK_REVERSED':
+        case 'SECOND_CHARGEBACK':
           // Simplification vs. real Adyen (whose originalReference chains
           // notification-to-notification rather than always back to the
-          // first one): this mock assumes item.originalReference on both of
-          // these points at NOTIFICATION_OF_CHARGEBACK's own pspReference,
-          // i.e. this dispute's pspDisputeId. CHARGEBACK is the final,
-          // actual debit (LOST); CHARGEBACK_REVERSED is the bank reversing
-          // it back to the merchant (WON).
+          // first one): this mock assumes item.originalReference on all
+          // three of these points at NOTIFICATION_OF_CHARGEBACK's own
+          // pspReference, i.e. this dispute's pspDisputeId. CHARGEBACK is
+          // the final, actual debit (LOST) on a dispute that never reached
+          // pre-arbitration; SECOND_CHARGEBACK is the equivalent final-LOST
+          // event when it did (issuer declined the defense, or the merchant/
+          // Adyen accepted pre-arbitration — see Dispute.decidePreArbitration());
+          // CHARGEBACK_REVERSED is the bank reversing it back to the
+          // merchant (WON), whether or not pre-arbitration/arbitration was
+          // involved. resolveByPspDisputeId() already tolerates being
+          // called on a dispute sitting in PRE_ARBITRATION/ARBITRATION —
+          // its only guard is "not already WON/LOST" — so no special
+          // handling is needed here for which stage the dispute is at.
           if (item.originalReference) {
             await this.disputeService.resolveByPspDisputeId(
               item.originalReference,
@@ -254,6 +286,7 @@ export class WebhookProcessingService {
     pspTransactionId: string,
     pspDisputeId: string,
     reason?: string,
+    enhancedEligibilityTypes?: string[],
   ): Promise<void> {
     const payment = await this.paymentRepository.findByPspTransactionId(pspTransactionId);
     if (!payment) {
@@ -296,6 +329,7 @@ export class WebhookProcessingService {
       pspDisputeId,
       amount: disputedAmount,
       reason,
+      enhancedEligibilityTypes,
     });
     this.publish(payment);
     this.logger.warn(`Payment ${payment.id} marked DISPUTED via ${provider} webhook`);

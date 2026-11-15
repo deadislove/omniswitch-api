@@ -196,13 +196,99 @@ each signal and genuine anomaly is itself an assumption, and there is no
 real delegation/agent transaction history in this repository to fit it
 to instead.
 
+## Fraud-signal scoring calibration (a third, independent generator)
+
+`evaluateFraudSignals()` (velocity + device-fingerprint scoring — see
+[`../../business-domain/risk-and-fraud.md`](../../business-domain/risk-and-fraud.md#per-charge-fraud-signal-scoring-velocitydevice-consistency-signal))
+has no relationship to either population above — another genuinely
+separate domain, its own generator and scorer:
+
+```bash
+npm run calibration:fraud:generate   # writes synthetic-fraud-signals.json
+npm run calibration:fraud:run
+```
+
+`generate-synthetic-fraud-signals.ts` (fixed seed `20261026`) models
+three scenarios, not two: `NORMAL` (95%), `CARD_TESTING_ATTACK` (3%,
+split 70/30 into an "aggressive" fast-bot sub-profile and a "stealthy"
+slow/low-volume one deliberately designed to evade velocity
+thresholds), and `LEGITIMATE_SHARED_IP` (2%, split 80/20 into ordinary
+shared-IP traffic and a "flash sale" tail that pushes IP volume high
+enough to actually overlap the real IP-velocity thresholds). The third
+scenario exists because this calibration's actual trigger was a real
+regression: this feature's own e2e suite — every request sharing one
+loopback IP — tripped the original, lower IP-velocity thresholds and
+corrupted unrelated tests' risk scores (fixed by raising the defaults;
+see `fraud-signal-scoring.ts`'s own docblock). Modeling that exact
+pattern as its own labeled scenario, rather than folding it into a
+generic "legitimate" bucket, is what lets the calibration below report
+*that specific failure mode's* false-positive rate on its own.
+
+`calibrate-fraud-signal-scoring.ts` calls `evaluateFraudSignals()`
+directly against `DEFAULT_FRAUD_SIGNAL_THRESHOLDS` — the real
+production defaults, not a copy:
+
+| Score threshold | Flagged | Precision | Recall | LEGITIMATE_SHARED_IP false-positive rate |
+|---|---|---|---|---|
+| ≥20 | 125/5000 | 92.0% | 78.2% | 10.8% |
+| ≥30 | 105/5000 | 95.2% | 68.0% | 5.4% |
+| ≥40 | 99/5000 | 100.0% | 67.3% | **0.0%** |
+
+**A real, actionable, non-obvious finding**: of the three thresholds
+tested, only ≥40 drives the shared-IP false-positive rate to zero on
+this synthetic population — ≥30 (which looked like a reasonable
+candidate before this was run) still misflags 5.4% of ordinary
+shared-IP traffic. A plausibility argument alone would not have caught
+this; running the actual methodology against a population that
+specifically models the regression scenario did.
+
+**A separate, structural finding independent of threshold choice**:
+recall caps at ~67-68% even at the strictest threshold tested, because
+the "stealthy" card-testing sub-profile is deliberately modeled to stay
+under velocity thresholds — a real, known limitation of velocity-based
+detection (a patient attacker can evade it by rate-limiting itself),
+not a tuning mistake. Catching that pattern needs a different signal
+entirely (e.g. cross-charge card-fingerprint correlation over longer
+horizons) — a real, open gap, not something this calibration pass
+claims to solve.
+
+**Does/doesn't, same posture as every other exercise here**: proves the
+methodology (precision/recall plus a named-subgroup false-positive
+check) runs correctly against the real production function and
+produces real, reproducible findings — the threshold-vs-false-positive
+tradeoff above is a genuine result, not a guess. Doesn't tell you what
+the real production thresholds should be: the three scenarios' rates
+and each dimension's generative story
+(`generate-synthetic-fraud-signals.ts`) are illustrative assumptions,
+not fitted to real traffic, because none exists in this repository.
+All three threshold/weight groups (device/IP/merchant velocity) are
+overridable per-deployment via `FRAUD_DEVICE_VELOCITY_*`/
+`FRAUD_IP_VELOCITY_*`/`FRAUD_MERCHANT_VELOCITY_*` env vars
+(`FraudSignalResolverService`, same idiom as
+`RISK_TIER_HIGH_THRESHOLD`) — once real traffic exists, re-running this
+calibration against real labeled outcomes instead of synthetic ones is
+the way to actually set them, same "swap the synthetic-data step for a
+real query, keep the scoring logic" path the other two calibrations
+describe below.
+
 ## The real path forward
 
-Both scripts are structured so the synthetic-data step is the only part
-that needs replacing: swap `generate-synthetic-history.ts`'s output for
-a real query — `(merchantId, trailing lost-dispute rate, true future
-loss outcome)` for risk tiering; `(amount, reason code, actual contest
-outcome)` for disputes, both derivable from `dispute.created`/
-`dispute.resolved`, which `DisputeService` already emits — and
-`calibrate-thresholds.ts`'s precision/recall/break-even logic runs
-unchanged against real numbers instead of synthetic ones.
+All three generator/scorer pairs are structured so the synthetic-data
+step is the only part that needs replacing: swap
+`generate-synthetic-history.ts`'s output for a real query —
+`(merchantId, trailing lost-dispute rate, true future loss outcome)`
+for risk tiering; `(amount, reason code, actual contest outcome)` for
+disputes, both derivable from `dispute.created`/`dispute.resolved`,
+which `DisputeService` already emits — and `calibrate-thresholds.ts`'s
+precision/recall/break-even logic runs unchanged against real numbers
+instead of synthetic ones. For fraud-signal scoring, the equivalent
+real query is `(deviceFingerprintId/IP/merchantId velocity counts at
+charge time, device-fingerprint signal, true fraud outcome)` — the
+velocity counts and device signal are exactly what
+`FraudSignalResolverService.resolve()` already computes per charge
+(so logging its input/output alongside each payment, rather than
+reconstructing it later, is the practical way to accumulate this),
+and the true outcome is a `Dispute` with `reason: 'fraudulent'` against
+that same payment. `calibrate-fraud-signal-scoring.ts`'s precision/
+recall/false-positive logic runs unchanged against that real data
+instead of synthetic data once enough of it exists.

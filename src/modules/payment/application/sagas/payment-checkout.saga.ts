@@ -28,6 +28,7 @@ import { evaluateInterchangeQualification } from '../../domain/services/intercha
 import { evaluateScaExemption } from '../../domain/services/sca-exemption';
 import { ScaExemptionTrackerService } from '../services/sca-exemption-tracker.service';
 import { AmbiguousRiskMonitoringService } from '../services/ambiguous-risk-monitoring.service';
+import { FraudSignalResolverService } from '../services/fraud-signal-resolver.service';
 import { AmlReviewMonitoringService } from '../services/aml-review-monitoring.service';
 import { isAmbiguousOutcomeError } from '../../adapters/psp/payment-processor.factory';
 import { traced } from '../../../../shared/utils/traced';
@@ -100,6 +101,12 @@ export interface CheckoutSagaInput {
    * PSD2 draws.
    */
   isMitRenewal?: boolean;
+  /** Opaque ID a checkout page's fingerprinting script computed — see `DeviceFingerprintPort`'s own docblock. Never raw signal data. */
+  deviceFingerprintId?: string;
+  /** Extracted server-side from the live request (`req.ip`) by `PaymentController.charge()` — never merchant-supplied. `undefined` on `ChargeApprovalService.approve()`'s deferred-replay path, which has no live request to extract an IP from. */
+  clientIp?: string;
+  /** Optional raw signal metadata the checkout script may also send, forwarded to `DeviceFingerprintPort.resolve()` for the self-hosted adapter's own consistency checks — see that adapter's own docblock. */
+  deviceSignalMetadata?: Record<string, unknown>;
 }
 
 export interface CheckoutSagaResult {
@@ -185,6 +192,7 @@ export class PaymentCheckoutSaga {
     private readonly ambiguousRiskMonitoring: AmbiguousRiskMonitoringService,
     private readonly amlReviewMonitoring: AmlReviewMonitoringService,
     private readonly scaExemptionTracker: ScaExemptionTrackerService,
+    private readonly fraudSignalResolver: FraudSignalResolverService,
   ) {}
 
   async execute(input: CheckoutSagaInput): Promise<CheckoutSagaResult> {
@@ -286,6 +294,16 @@ export class PaymentCheckoutSaga {
     // PaymentAggregate.calculateRiskScore()'s docblock for why a human
     // charge's scoring is entirely unaffected by these two signals.
     // (isFirstChargeToMerchant was computed above, before Step 1's save.)
+    // Resolved for every charge (human or agent) — unlike agentContext
+    // above, velocity/device signals aren't delegation-specific. See
+    // FraudSignalResolverService's own docblock for why this is safe to
+    // resolve before the PSP is ever called.
+    const fraudSignals = await this.fraudSignalResolver.resolve({
+      merchantId: input.merchantId,
+      deviceFingerprintId: input.deviceFingerprintId,
+      clientIp: input.clientIp,
+      deviceSignalMetadata: input.deviceSignalMetadata,
+    });
     const riskScore = payment.calculateRiskScore(
       input.delegationId
         ? {
@@ -293,6 +311,7 @@ export class PaymentCheckoutSaga {
             percentOfRemainingMonthlyBudget: input.agentPercentOfRemainingMonthlyBudget,
           }
         : undefined,
+      fraudSignals,
     );
 
     this.logger.log(`[Saga] Step 2: Risk score=${riskScore}`);

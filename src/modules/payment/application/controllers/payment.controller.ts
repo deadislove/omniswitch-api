@@ -306,6 +306,7 @@ export class PaymentController {
           delegationId: reservedDelegationId,
           initiatedBy: reservedDelegationId ? 'agent' : undefined,
           agentPercentOfRemainingMonthlyBudget,
+          clientIp: req.ip,
         }),
       );
     } catch (err: unknown) {

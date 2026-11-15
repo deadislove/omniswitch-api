@@ -17,10 +17,13 @@ import { RiskTieringService } from './risk-tiering.service';
 import {
   decideAutoDisposition,
   autoContestEvidenceFor,
+  categorizeDisputeReason,
+  decidePreArbitrationAction,
   DEFAULT_AUTO_ACCEPT_THRESHOLD_MAJOR_UNITS,
   DEFAULT_LOW_RISK_THRESHOLD_MULTIPLIER,
   DEFAULT_HIGH_RISK_THRESHOLD_MULTIPLIER,
 } from '../../domain/services/dispute-policy';
+import { DisputeEvidence, evaluateCompellingEvidence3Eligibility } from '../../domain/services/dispute-evidence';
 
 /**
  * Dispute Service
@@ -74,6 +77,8 @@ export class DisputeService {
     pspDisputeId: string;
     amount: Money;
     reason?: string;
+    /** Stripe's `enhanced_eligibility_types` from `charge.dispute.created` — always undefined for Adyen. See Dispute.recordEnhancedEligibilityTypes()'s own docblock. */
+    enhancedEligibilityTypes?: string[];
   }): Promise<Dispute> {
     const existing = await this.disputePort.findByPspDisputeId(params.pspDisputeId);
     if (existing) {
@@ -123,6 +128,10 @@ export class DisputeService {
       delegationId: payment?.delegationId,
       initiatedBy: payment?.initiatedBy,
     });
+
+    if (params.enhancedEligibilityTypes) {
+      dispute.recordEnhancedEligibilityTypes(params.enhancedEligibilityTypes);
+    }
 
     if (autoDecision === 'CONTEST') {
       const evidence = autoContestEvidenceFor(params.reason);
@@ -206,6 +215,192 @@ export class DisputeService {
     await this.disputePort.save(dispute);
     this.logger.log(`Evidence submitted for dispute ${dispute.id}, now UNDER_REVIEW`);
     return dispute;
+  }
+
+  /**
+   * Same transition as submitEvidence() above, but with CE3.0-shaped
+   * structured evidence (see dispute-evidence.ts) instead of free text.
+   * Serialized to a descriptive string for the actual PSP call —
+   * `PSPAdapterPort.submitDisputeEvidence()`'s real-world shape (Stripe's
+   * `evidence.enhanced_evidence`, a nested object with its own schema) is
+   * more structured than this platform's current adapter integration
+   * models; the structured fields are preserved locally (on
+   * `Dispute.structuredEvidence`) for audit/CE3.0-eligibility checking
+   * regardless of what the PSP call itself receives — same "mock keeps it
+   * to a single field" simplification `submitDisputeEvidence()`'s own
+   * adapter implementations already use.
+   */
+  async submitStructuredEvidence(disputeId: string, evidence: DisputeEvidence): Promise<Dispute> {
+    const dispute = await this.disputePort.findById(disputeId);
+    if (!dispute) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: `Dispute ${disputeId} not found`,
+        code: 'DISPUTE_NOT_FOUND',
+      });
+    }
+    if (dispute.status !== 'NEEDS_RESPONSE') {
+      throw new ConflictException({
+        statusCode: 409,
+        error: `Dispute is in status ${dispute.status}, expected NEEDS_RESPONSE`,
+        code: 'DISPUTE_NOT_RESPONDABLE',
+      });
+    }
+
+    const eligibility = evaluateCompellingEvidence3Eligibility(evidence, dispute.createdAt);
+    const serialized =
+      `Compelling Evidence 3.0 package — eligible=${eligibility.eligible}. ` +
+      `Prior undisputed transactions: ${evidence.priorUndisputedPaymentIds.join(', ')}. ` +
+      `Matched criteria: ${evidence.matchedCriteria.map((c) => `${c.type}=${c.value}`).join(', ')}.` +
+      (evidence.freeText ? ` ${evidence.freeText}` : '');
+
+    const adapter = this.processorFactory.getAdapter(dispute.pspProvider);
+    const result = await adapter.submitDisputeEvidence(dispute.pspDisputeId, serialized);
+    if (!result.success) {
+      throw new UnprocessableEntityException({
+        statusCode: 422,
+        error: result.errorMessage ?? 'PSP declined the evidence submission',
+        code: 'EVIDENCE_SUBMISSION_FAILED',
+      });
+    }
+
+    dispute.submitStructuredEvidence(evidence);
+    await this.disputePort.save(dispute);
+    this.logger.log(
+      `Structured evidence submitted for dispute ${dispute.id} (CE3.0-eligible=${eligibility.eligible}), now UNDER_REVIEW`,
+    );
+    return dispute;
+  }
+
+  /**
+   * The issuer declined the merchant's defense and opened pre-arbitration
+   * — called from WebhookProcessingService on Adyen's `PREARBITRATION_OPEN`
+   * event (there is no Stripe equivalent to call this from — see
+   * `Dispute.openPreArbitration()`'s own docblock).
+   */
+  async openPreArbitrationByPspDisputeId(pspDisputeId: string): Promise<void> {
+    const dispute = await this.disputePort.findByPspDisputeId(pspDisputeId);
+    if (!dispute) {
+      this.logger.warn(`Pre-arbitration webhook for unknown pspDisputeId=${pspDisputeId}`);
+      return;
+    }
+    if (dispute.status !== 'UNDER_REVIEW') {
+      // Redelivered webhook, or arrived after this dispute already moved
+      // on some other way — same idempotency posture as resolveByPspDisputeId().
+      this.logger.debug(
+        `Pre-arbitration webhook for dispute ${dispute.id} already in status ${dispute.status}, ignoring`,
+      );
+      return;
+    }
+    dispute.openPreArbitration();
+
+    // Auto-decide where confident enough, same "act immediately, before
+    // this is ever visible to an operator" pattern recordDispute()'s
+    // CONTEST branch already uses — MANUAL_REVIEW is the only outcome
+    // that leaves this for a human.
+    const category = categorizeDisputeReason(dispute.pspProvider as 'STRIPE' | 'ADYEN', dispute.reason);
+    const autoAction = decidePreArbitrationAction(dispute.amount, category, this.autoAcceptThresholdMajorUnits);
+    if (autoAction !== 'MANUAL_REVIEW') {
+      try {
+        const adapter = this.processorFactory.getAdapter(dispute.pspProvider);
+        const result = await adapter.respondToPreArbitration(dispute.pspDisputeId, autoAction);
+        if (result.success) {
+          dispute.decidePreArbitration(autoAction);
+        } else {
+          this.logger.warn(
+            `Auto pre-arbitration ${autoAction} declined by PSP for dispute ${dispute.id} (${result.errorMessage ?? 'no reason given'}) — leaving for manual review`,
+          );
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `Auto pre-arbitration ${autoAction} threw for dispute ${dispute.id}: ${msg} — leaving for manual review`,
+        );
+      }
+    }
+
+    await this.disputePort.save(dispute);
+    this.eventEmitter.emit('dispute.pre_arbitration_opened', {
+      disputeId: dispute.id,
+      paymentId: dispute.paymentId,
+      merchantId: dispute.merchantId,
+      status: dispute.status,
+      autoAction,
+    });
+    this.logger.warn(
+      `Dispute ${dispute.id} entered pre-arbitration (category=${category}, auto-action=${autoAction}) — now ${dispute.status}`,
+    );
+  }
+
+  /**
+   * An operator's decision on an open pre-arbitration case — the only
+   * genuinely operator-initiated action on this path besides submitEvidence()
+   * (same reasoning this class's own docblock already gives for why that
+   * one is special: everything else here reacts to what a PSP reported).
+   * Also called internally by openPreArbitrationByPspDisputeId() above
+   * when the auto-decision policy is confident enough to act without an
+   * operator — same underlying PSP call either way.
+   */
+  async decidePreArbitration(disputeId: string, decision: 'ACCEPT' | 'DECLINE'): Promise<Dispute> {
+    const dispute = await this.disputePort.findById(disputeId);
+    if (!dispute) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: `Dispute ${disputeId} not found`,
+        code: 'DISPUTE_NOT_FOUND',
+      });
+    }
+    if (dispute.status !== 'PRE_ARBITRATION') {
+      throw new ConflictException({
+        statusCode: 409,
+        error: `Dispute is in status ${dispute.status}, expected PRE_ARBITRATION`,
+        code: 'DISPUTE_NOT_IN_PRE_ARBITRATION',
+      });
+    }
+
+    const adapter = this.processorFactory.getAdapter(dispute.pspProvider);
+    const result = await adapter.respondToPreArbitration(dispute.pspDisputeId, decision);
+    if (!result.success) {
+      throw new UnprocessableEntityException({
+        statusCode: 422,
+        error: result.errorMessage ?? 'PSP declined the pre-arbitration response',
+        code: 'PRE_ARBITRATION_RESPONSE_FAILED',
+      });
+    }
+
+    dispute.decidePreArbitration(decision);
+    await this.disputePort.save(dispute);
+    this.logger.log(`Pre-arbitration ${decision} for dispute ${dispute.id}, now ${dispute.status}`);
+    return dispute;
+  }
+
+  /**
+   * Adyen's own confirmation of a pre-arbitration decision
+   * (`PREARBITRATION_ACCEPTED`/`PREARBITRATION_DECLINED`) — usually an
+   * echo of this platform's own `decidePreArbitration()` call, but can
+   * also be Adyen deciding on this platform's behalf when it wasn't
+   * eligible to decide directly (see `Dispute.decidePreArbitration()`'s
+   * own docblock). Idempotent: if the dispute already left PRE_ARBITRATION
+   * (the normal case — this platform's own API call already applied the
+   * decision before Adyen's webhook confirming it even arrives), this is
+   * a no-op, same posture as `resolveByPspDisputeId()`'s own duplicate
+   * handling.
+   */
+  async decidePreArbitrationByPspDisputeId(pspDisputeId: string, decision: 'ACCEPT' | 'DECLINE'): Promise<void> {
+    const dispute = await this.disputePort.findByPspDisputeId(pspDisputeId);
+    if (!dispute) {
+      this.logger.warn(`Pre-arbitration decision webhook for unknown pspDisputeId=${pspDisputeId}`);
+      return;
+    }
+    if (dispute.status !== 'PRE_ARBITRATION') {
+      this.logger.debug(
+        `Pre-arbitration decision webhook for dispute ${dispute.id} already in status ${dispute.status}, ignoring`,
+      );
+      return;
+    }
+    dispute.decidePreArbitration(decision);
+    await this.disputePort.save(dispute);
+    this.logger.log(`Pre-arbitration ${decision} (via webhook) for dispute ${dispute.id}, now ${dispute.status}`);
   }
 
   async findMany(filter?: FindDisputesFilter): Promise<Dispute[]> {

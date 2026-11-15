@@ -938,6 +938,26 @@ const server = http.createServer((req, res) => {
       }
       return send(res, 200, { pspReference: 'adyen_defense_' + Date.now(), success: true });
     }
+    // AdyenPSPAdapter.respondToPreArbitration()'s target — same minimal
+    // shape as the /defense endpoint above, just a `decision` field
+    // instead of free-text evidence.
+    if (
+      segments[0] === 'adyen' &&
+      segments[1] === 'disputes' &&
+      segments[3] === 'prearbitration' &&
+      req.method === 'POST'
+    ) {
+      let parsedBody = {};
+      try {
+        parsedBody = JSON.parse(data || '{}');
+      } catch (e) {
+        // malformed body — fall through with an empty parsed body
+      }
+      if (parsedBody.decision !== 'ACCEPT' && parsedBody.decision !== 'DECLINE') {
+        return send(res, 400, { error: 'decision must be ACCEPT or DECLINE' });
+      }
+      return send(res, 200, { pspReference: 'adyen_prearb_' + Date.now(), success: true });
+    }
     if (path === '/adyen/settlement-report' && req.method === 'GET') {
       const since = Number(query.get('since')) || 0;
       const until = Number(query.get('until')) || Infinity;
@@ -1034,6 +1054,28 @@ const server = http.createServer((req, res) => {
         return send(res, 200, { status: 'POTENTIAL_MATCH', matchedListEntry: name.toUpperCase(), score: 0.93 });
       }
       return send(res, 200, { status: 'CLEAR' });
+    }
+
+    // MockDeviceFingerprintAdapter's target — stands in for a real
+    // device-fingerprint signal resolution. Same "marker in the opaque ID"
+    // convention as /sanctions/screen's "SANCTIONED" marker above:
+    // "SUSPICIOUS" anywhere in fingerprintId (case-insensitive) simulates a
+    // known-bad device; anything else resolves clean.
+    if (path === '/device-fingerprint/resolve' && req.method === 'POST') {
+      let parsedBody = {};
+      try {
+        parsedBody = JSON.parse(data || '{}');
+      } catch (e) {
+        // malformed body — fall through with an empty parsed body
+      }
+      const fingerprintId = parsedBody.fingerprintId || '';
+      if (!fingerprintId) {
+        return send(res, 400, { error: 'fingerprintId is required' });
+      }
+      if (/suspicious/i.test(fingerprintId)) {
+        return send(res, 200, { riskScore: 90, flags: ['KNOWN_BAD_DEVICE'] });
+      }
+      return send(res, 200, { riskScore: 0, flags: [] });
     }
 
     // MockMatchReportingAdapter's target — files a (mock) Mastercard MATCH

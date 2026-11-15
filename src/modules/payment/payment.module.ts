@@ -57,6 +57,7 @@ import { ChargeApprovalTypeOrmRepository } from './adapters/persistence/reposito
 import { PaymentRepositoryPort } from './ports/outbound/payment-repository.port';
 import { LedgerOutboxPort } from './ports/outbound/ledger-outbox.port';
 import { CachePort } from './ports/outbound/cache.port';
+import { DeviceFingerprintPort } from './ports/outbound/device-fingerprint.port';
 import { ReconciliationPort } from './ports/outbound/reconciliation.port';
 import { DisputePort } from './ports/outbound/dispute.port';
 import { FXRateProviderPort } from './ports/outbound/fx-rate-provider.port';
@@ -70,6 +71,8 @@ import { ChargeApprovalPort } from './ports/outbound/charge-approval.port';
 
 // Adapters
 import { RedisCacheAdapter } from './adapters/cache/redis-cache.adapter';
+import { MockDeviceFingerprintAdapter } from './adapters/fraud-signals/mock-device-fingerprint.adapter';
+import { SelfHostedDeviceFingerprintAdapter } from './adapters/fraud-signals/self-hosted-device-fingerprint.adapter';
 import { StripePSPAdapter } from './adapters/psp/stripe/stripe-psp.adapter';
 import { AdyenPSPAdapter } from './adapters/psp/adyen/adyen-psp.adapter';
 import { PaymentProcessorFactory } from './adapters/psp/payment-processor.factory';
@@ -80,6 +83,7 @@ import { FXRateProviderAdapter } from './adapters/fx/fx-rate-provider.adapter';
 // Application Services
 import { AcquirerRoutingService } from './application/services/acquirer-routing.service';
 import { PaymentCheckoutSaga } from './application/sagas/payment-checkout.saga';
+import { FraudSignalResolverService } from './application/services/fraud-signal-resolver.service';
 import { IdempotencyInterceptor } from './application/interceptors/idempotency.interceptor';
 import { WebhookProcessingService } from './application/services/webhook-processing.service';
 import { PaymentLifecycleService } from './application/services/payment-lifecycle.service';
@@ -420,6 +424,39 @@ import { WebhookDeliveryAdminController } from './application/controllers/webhoo
     // SCA exemption streak tracking (Redis-backed via CachePort, already
     // bound above) — PaymentCheckoutSaga's own dependency.
     ScaExemptionTrackerService,
+
+    // Real adapters as ordinary providers (each has its own ConfigService
+    // dependency), then a useFactory picks which one DeviceFingerprintPort
+    // actually resolves to at DI-container build time —
+    // DEVICE_FINGERPRINT_PROVIDER ('mock' (default) / 'self-hosted'). Same
+    // idiom as KYCProviderPort/KYC_PROVIDER. No third, vendor-backed option
+    // here by design — see DeviceFingerprintPort's own docblock for why.
+    MockDeviceFingerprintAdapter,
+    SelfHostedDeviceFingerprintAdapter,
+    {
+      provide: DeviceFingerprintPort,
+      useFactory: (
+        mock: MockDeviceFingerprintAdapter,
+        selfHosted: SelfHostedDeviceFingerprintAdapter,
+        config: ConfigService,
+      ) => {
+        const provider = config.get<string>('DEVICE_FINGERPRINT_PROVIDER', 'mock');
+        switch (provider) {
+          case 'mock':
+            return mock;
+          case 'self-hosted':
+            return selfHosted;
+          default:
+            throw new Error(`Unknown DEVICE_FINGERPRINT_PROVIDER: "${provider}" (expected mock/self-hosted)`);
+        }
+      },
+      inject: [MockDeviceFingerprintAdapter, SelfHostedDeviceFingerprintAdapter, ConfigService],
+    },
+    // Velocity counting (Redis-backed via CachePort, already bound above)
+    // + the device-fingerprint signal above — PaymentCheckoutSaga's own
+    // dependency, same "resolve everything before the PSP is called, in
+    // one service" shape as ChargeLedgerParamsResolverService.
+    FraudSignalResolverService,
 
     // Webhook delivery log — read/replay side (the write side is called
     // directly from inside each Webhook*NotificationAdapter above,

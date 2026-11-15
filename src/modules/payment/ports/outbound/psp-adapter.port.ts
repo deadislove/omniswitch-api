@@ -330,4 +330,19 @@ export abstract class PSPAdapterPort {
    * original payment's transaction id.
    */
   abstract submitDisputeEvidence(pspDisputeId: string, evidence: string): Promise<PSPDisputeEvidenceResponse>;
+
+  /**
+   * Responds to an open pre-arbitration case — Adyen-only in practice (see
+   * `Dispute.openPreArbitration()`'s own docblock: confirmed against
+   * Stripe's official API docs that Stripe's dispute lifecycle has no
+   * equivalent stage at all, so this is never called for a Stripe-routed
+   * dispute). `StripePSPAdapter`'s implementation throws rather than
+   * silently no-op-ing — a caller reaching it is a real bug (a Stripe
+   * dispute should never get far enough to call this), not a case to
+   * handle gracefully.
+   */
+  abstract respondToPreArbitration(
+    pspDisputeId: string,
+    decision: 'ACCEPT' | 'DECLINE',
+  ): Promise<PSPDisputeEvidenceResponse>;
 }

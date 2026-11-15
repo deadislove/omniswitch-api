@@ -601,6 +601,23 @@ export class AdyenPSPAdapter extends PSPAdapterPort {
     }
   }
 
+  // Real Adyen: deliverDefenseDocument / acceptDispute-shaped endpoints for
+  // responding to an open pre-arbitration case — this mock keeps it to the
+  // same baseUrl and a single `decision` field for simplicity, same
+  // posture as submitDisputeEvidence() above.
+  async respondToPreArbitration(
+    pspDisputeId: string,
+    decision: 'ACCEPT' | 'DECLINE',
+  ): Promise<PSPDisputeEvidenceResponse> {
+    try {
+      const response = await this.makeRequest('POST', `/disputes/${pspDisputeId}/prearbitration`, { decision });
+      return { success: response.success === true, rawResponse: response };
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      return { success: false, rawResponse: {}, errorMessage: msg };
+    }
+  }
+
   // Bulkhead-wrapped: acquires a permit before making the actual outbound
   // call, queuing rather than piling up unboundedly if
   // PSP_BULKHEAD_MAX_CONCURRENT Adyen calls are already in flight from

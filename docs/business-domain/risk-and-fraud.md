@@ -1,16 +1,19 @@
 # Risk & Fraud Signals
 
-This describes the five independent signals this platform tracks per
-merchant — reserve-driving risk tiering (a chargeback-history signal),
+This describes the six independent signals this platform tracks —
+reserve-driving risk tiering (a chargeback-history signal),
 chargeback-monitoring-program observation (a network-compliance
 signal — see below for how this differs from risk tiering despite
 both reading dispute history), ambiguous-payment risk monitoring (a
 PSP-reliability signal), AML review observation (a HIGH-industry
-hard-decline signal), and sanctions/watchlist screening (a
-legal-obligation signal) — and why they're kept as separate mechanisms
-rather than merged into one "risk score." The next section makes that
-argument for the original two; chargeback monitoring, AML review, and
-sanctions screening each answer a further, differently-shaped question
+hard-decline signal), sanctions/watchlist screening (a
+legal-obligation signal), and per-charge fraud-signal scoring
+(a velocity/device-consistency signal, the one signal below that's
+evaluated per-*transaction* rather than per-*merchant*) — and why
+they're kept as separate mechanisms rather than merged into one "risk
+score." The next section makes that argument for the original two;
+chargeback monitoring, AML review, sanctions screening, and per-charge
+fraud-signal scoring each answer a further, differently-shaped question
 still, covered in their own sections below. See
 [`ledger-and-settlement.md`](./ledger-and-settlement.md#merchant-risk-tiering--reserves)
 for the ledger/reserve mechanics and
@@ -364,6 +367,18 @@ new agent delegations for that merchant — see
 for why that's the one automatic consequence considered safe to wire up
 without a human in the loop.
 
+## Per-charge fraud-signal scoring (velocity/device-consistency signal)
+
+All five signals above are evaluated **per merchant**, on a rolling
+window or at onboarding. The sixth — velocity (device/IP/merchant seen
+too often in a short window) plus a device-consistency check, combined
+into `PaymentAggregate.calculateRiskScore()`'s `fraudSignals`
+contribution before the PSP is ever called — is evaluated **per
+charge** instead, and has enough of its own architecture (a dedicated
+port/adapter, a resolver service, its own calibration exercise) to
+warrant its own file: see
+[`fraud-signal-scoring.md`](./fraud-signal-scoring.md).
+
 ## Not modeled
 
 - **No connection between the signals.** A merchant with a run of
@@ -378,21 +393,30 @@ without a human in the loop.
   [`merchants.md#account-termination-for-cause-and-the-match-report`](./merchants.md#account-termination-for-cause-and-the-match-report))
   is left as an operator's own judgment call rather than automated.
   They stay genuinely independent signals today.
-- **No fraud-scoring model of any kind at charge time.**
-  `PaymentAggregate.calculateRiskScore()` is a simple amount/card-origin
-  heuristic (plus, for an agent-initiated charge only, two agent-context
-  signals — see
-  [`future-directions.md`](./future-directions.md#agentic-payments))
-  recorded for visibility rather than something that gates or routes a
-  charge differently — see [`payment-lifecycle.md`](./payment-lifecycle.md) for
-  what it actually does. Neither risk-tiering nor ambiguous-risk
-  monitoring feeds back into it. **The PSP's own risk signal (Stripe
-  Radar's outcome, Adyen's fraudResult) is now captured** —
-  `PaymentEntity.pspRiskSignal` — but deliberately stored *alongside*
-  this heuristic score rather than blended into it: the heuristic score is
-  computed and acted on (3DS-skip, the human-approval-hold threshold)
-  *before* the PSP is ever called, so there's no way to fold a signal
-  that doesn't exist yet into that same number without retroactively
+- **Charge-time fraud scoring is rule-based velocity/device-consistency
+  checks, not an ML model.** `PaymentAggregate.calculateRiskScore()` is
+  an amount/card-origin heuristic, plus (for an agent-initiated charge
+  only) two agent-context signals — see
+  [`future-directions.md`](./future-directions.md#agentic-payments) —
+  plus, now, the velocity/device-fingerprint signal described above in
+  "Per-charge fraud-signal scoring." None of this gates or routes a
+  charge differently yet — see
+  [`payment-lifecycle.md`](./payment-lifecycle.md) for what the score
+  actually does today (recorded for visibility/audit). Risk-tiering and
+  ambiguous-risk monitoring still don't feed into it, and it doesn't
+  feed into them — three genuinely separate mechanisms, not one
+  disguised as several. **The PSP's own risk signal (Stripe Radar's
+  outcome, Adyen's fraudResult) is captured** — `PaymentEntity.pspRiskSignal`
+  — but deliberately stored *alongside* the blended score rather than
+  folded into it, for a different reason than you might expect given
+  the above: it doesn't exist until *after* the PSP responds, so there's
+  no way to fold a signal that doesn't exist yet into a score already
+  computed and acted on before that point, without retroactively
   changing a value several existing callers already treat as final.
   Actually incorporating it into risk tiering or the approval threshold
-  is real future work this plumbing pass deliberately left undone.
+  is real future work this plumbing pass deliberately left undone — same
+  as cross-merchant *device*-fingerprint-ring detection beyond the raw
+  velocity count, and the same card-testing/BIN-attack-style network
+  analysis real-world processors run, neither of which this system
+  attempts: these remain genuine structural gaps, not closed by the
+  velocity/device-consistency work above.

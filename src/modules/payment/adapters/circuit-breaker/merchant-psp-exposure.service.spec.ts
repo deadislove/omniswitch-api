@@ -88,6 +88,14 @@ class FakeCachePort extends CachePort {
     }
     return results;
   }
+
+  async incrWithWindow(key: string, windowMs: number): Promise<number> {
+    const entry = this.store.get(key);
+    const isFirstHit = !entry || this.isExpired(entry);
+    const next = (isFirstHit ? 0 : (entry!.value as number)) + 1;
+    this.store.set(key, { value: next, expiresAt: isFirstHit ? Date.now() + windowMs : entry!.expiresAt });
+    return next;
+  }
 }
 
 describe('MerchantPspExposureService', () => {

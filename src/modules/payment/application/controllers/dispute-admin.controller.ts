@@ -11,15 +11,44 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, MinLength, MaxLength, IsOptional, IsIn } from 'class-validator';
+import {
+  IsString,
+  MinLength,
+  MaxLength,
+  IsOptional,
+  IsIn,
+  IsArray,
+  ArrayMinSize,
+  ValidateNested,
+  IsDateString,
+  IsEnum,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { DisputeService } from '../services/dispute.service';
 import { JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../../shared/guards/roles.guard';
 import { Roles, UserRole } from '../../../../shared/decorators/roles.decorator';
 import { Dispute, DisputeStatus } from '../../domain/aggregates/dispute.aggregate';
 import { DisputeAutoDecision, evidenceGuidanceFor } from '../../domain/services/dispute-policy';
+import { MatchCriterionType } from '../../domain/services/dispute-evidence';
 
-const DISPUTE_STATUSES: DisputeStatus[] = ['NEEDS_RESPONSE', 'UNDER_REVIEW', 'WON', 'LOST'];
+const MATCH_CRITERION_TYPES: MatchCriterionType[] = [
+  'ACCOUNT_ID',
+  'DEVICE_FINGERPRINT',
+  'IP',
+  'SHIPPING_ADDRESS',
+  'EMAIL',
+  'PHONE',
+];
+
+const DISPUTE_STATUSES: DisputeStatus[] = [
+  'NEEDS_RESPONSE',
+  'UNDER_REVIEW',
+  'PRE_ARBITRATION',
+  'ARBITRATION',
+  'WON',
+  'LOST',
+];
 const DISPUTE_AUTO_DECISIONS: DisputeAutoDecision[] = ['ACCEPT', 'CONTEST', 'MANUAL_REVIEW'];
 
 class SubmitEvidenceDto {
@@ -28,6 +57,78 @@ class SubmitEvidenceDto {
   @MinLength(1)
   @MaxLength(5000)
   evidence: string;
+}
+
+class DecidePreArbitrationDto {
+  @ApiProperty({
+    enum: ['ACCEPT', 'DECLINE'],
+    description:
+      "ACCEPT concedes the loss immediately (no further cost). DECLINE escalates to scheme arbitration — commits to a filing fee, see dispute-policy.ts's decidePreArbitrationAction() for when this is actually worth it.",
+  })
+  @IsIn(['ACCEPT', 'DECLINE'])
+  decision: 'ACCEPT' | 'DECLINE';
+}
+
+class MatchedCriterionDto {
+  @ApiProperty({ enum: MATCH_CRITERION_TYPES })
+  @IsEnum(MATCH_CRITERION_TYPES)
+  type: MatchCriterionType;
+
+  @ApiProperty({
+    example: 'fp_9f8a7b6c',
+    description: 'The actual matching value, e.g. the device fingerprint ID itself',
+  })
+  @IsString()
+  value: string;
+}
+
+class SubmitStructuredEvidenceDto {
+  @ApiProperty({
+    type: [String],
+    example: ['pay_abc123', 'pay_def456'],
+    description:
+      'At least 2 required for CE3.0 eligibility — must already be confirmed undisputed/not-charged-back/not-fraud-refunded by the caller before listing them here.',
+  })
+  @IsArray()
+  @ArrayMinSize(2)
+  @IsString({ each: true })
+  priorUndisputedPaymentIds: string[];
+
+  @ApiProperty({
+    type: [MatchedCriterionDto],
+    description:
+      'At least 2 required, at least one must be ACCOUNT_ID or DEVICE_FINGERPRINT — see evaluateCompellingEvidence3Eligibility().',
+  })
+  @IsArray()
+  @ArrayMinSize(2)
+  @ValidateNested({ each: true })
+  @Type(() => MatchedCriterionDto)
+  matchedCriteria: MatchedCriterionDto[];
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'One ISO date per entry in priorUndisputedPaymentIds, same order — each must fall 120-365 days before the disputed transaction.',
+  })
+  @IsArray()
+  @IsDateString({}, { each: true })
+  transactionDates: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  deliveryProof?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  deviceIpMatch?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  freeText?: string;
 }
 
 class ListDisputesQuery {
@@ -120,6 +221,18 @@ class DisputeSummaryDto {
   })
   merchantRiskTierAtDecision?: 'LOW' | 'MEDIUM' | 'HIGH';
 
+  @ApiPropertyOptional({
+    description:
+      "Stripe's own enhanced_eligibility_types from charge.dispute.created (e.g. visa_compelling_evidence_3) — always undefined for an Adyen dispute, which has no equivalent field. See dispute-evidence.ts.",
+  })
+  enhancedEligibilityTypes?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'CE3.0-shaped structured evidence, if submitted via POST :id/structured-evidence instead of the free-text :id/evidence — mutually exclusive with `evidence` above.',
+  })
+  structuredEvidence?: Record<string, unknown>;
+
   @ApiProperty()
   createdAt: string;
 
@@ -145,6 +258,8 @@ function toSummary(dispute: Dispute): DisputeSummaryDto {
     delegationId: dispute.delegationId,
     initiatedBy: dispute.initiatedBy,
     merchantRiskTierAtDecision: dispute.merchantRiskTierAtDecision,
+    enhancedEligibilityTypes: dispute.enhancedEligibilityTypes,
+    structuredEvidence: dispute.structuredEvidence as unknown as Record<string, unknown> | undefined,
     createdAt: dispute.createdAt.toISOString(),
     updatedAt: dispute.updatedAt.toISOString(),
   };
@@ -196,6 +311,48 @@ export class DisputeAdminController {
   @ApiResponse({ status: 422, description: 'PSP declined the evidence submission' })
   async submitEvidence(@Param('id') id: string, @Body() dto: SubmitEvidenceDto): Promise<DisputeSummaryDto> {
     const dispute = await this.disputeService.submitEvidence(id, dto.evidence);
+    return toSummary(dispute);
+  }
+
+  @Post(':id/structured-evidence')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Submit CE3.0-shaped structured evidence to contest a NEEDS_RESPONSE dispute — alternative to POST :id/evidence',
+  })
+  @ApiResponse({ status: 200, type: DisputeSummaryDto })
+  @ApiResponse({ status: 404, description: 'Dispute not found' })
+  @ApiResponse({ status: 409, description: 'Dispute is not in NEEDS_RESPONSE status' })
+  @ApiResponse({ status: 422, description: 'PSP declined the evidence submission' })
+  async submitStructuredEvidence(
+    @Param('id') id: string,
+    @Body() dto: SubmitStructuredEvidenceDto,
+  ): Promise<DisputeSummaryDto> {
+    const dispute = await this.disputeService.submitStructuredEvidence(id, {
+      priorUndisputedPaymentIds: dto.priorUndisputedPaymentIds,
+      matchedCriteria: dto.matchedCriteria,
+      transactionDates: dto.transactionDates.map((d) => new Date(d)),
+      deliveryProof: dto.deliveryProof,
+      deviceIpMatch: dto.deviceIpMatch,
+      freeText: dto.freeText,
+    });
+    return toSummary(dispute);
+  }
+
+  @Post(':id/pre-arbitration')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Decide an open PRE_ARBITRATION case (ADYEN disputes only — see Dispute.openPreArbitration()'s docblock)",
+  })
+  @ApiResponse({ status: 200, type: DisputeSummaryDto })
+  @ApiResponse({ status: 404, description: 'Dispute not found' })
+  @ApiResponse({ status: 409, description: 'Dispute is not in PRE_ARBITRATION status' })
+  @ApiResponse({ status: 422, description: 'PSP declined the pre-arbitration response' })
+  async decidePreArbitration(
+    @Param('id') id: string,
+    @Body() dto: DecidePreArbitrationDto,
+  ): Promise<DisputeSummaryDto> {
+    const dispute = await this.disputeService.decidePreArbitration(id, dto.decision);
     return toSummary(dispute);
   }
 }

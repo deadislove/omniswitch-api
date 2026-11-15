@@ -40,6 +40,8 @@ for the full internal flow.
 | `captureMethod` | `'automatic'\|'manual'` | no | `'manual'` authorizes without capturing; default `'automatic'` |
 | `presentmentCurrency` | string | no | Purely informational display conversion — never changes what's charged |
 | `splits` | array | no | `[{ merchantId, amount }]` — marketplace splits, see [`marketplace.md`](./marketplace.md). Requires `captureMethod: 'automatic'`. |
+| `deviceFingerprintId` | string | no | Opaque device-fingerprint ID computed by the checkout page's own script (never raw browser signal data) — feeds the velocity/device-consistency checks folded into `riskScore` below. See [`risk-and-reserves.md`](./risk-and-reserves.md#per-charge-fraud-signal-scoring). |
+| `deviceSignalMetadata` | object | no | Optional raw signal metadata (e.g. `navigator.webdriver`, user agent) the checkout page may send alongside `deviceFingerprintId`, used only by the self-hosted device-consistency adapter — ignored otherwise. |
 
 \* At least one of `paymentMethodId`/`cardToken` is expected in practice
 (routing/PSP calls need something to charge against).
@@ -71,6 +73,16 @@ card was charged, which is a different thing entirely from a decline;
 see
 [`risk-and-reserves.md`](./risk-and-reserves.md) for how this gets
 resolved).
+
+`riskScore` now also folds in velocity (same device/IP/merchant seen
+too often in a short window) and device-consistency signals when
+`deviceFingerprintId` is supplied — recorded for visibility, same as
+before, not something that blocks or re-routes the charge itself. Which
+specific rule fired (e.g. `DEVICE_VELOCITY_FIVEMIN_HIGH`) is persisted
+but not yet surfaced on this response — currently only queryable
+directly, not through a documented endpoint. See
+[`risk-and-reserves.md`](./risk-and-reserves.md#per-charge-fraud-signal-scoring)
+for the full signal design.
 
 An `AGENT` charge above its delegation's `requireApprovalAboveAmount`
 returns a different, minimal shape instead —

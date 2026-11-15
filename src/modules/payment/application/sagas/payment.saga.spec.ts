@@ -107,6 +107,10 @@ const createMockScaExemptionTracker = () => ({
   resetStreak: jest.fn().mockResolvedValue(undefined),
 });
 
+const createMockFraudSignalResolver = () => ({
+  resolve: jest.fn().mockResolvedValue({ scoreContribution: 0, flags: [] }),
+});
+
 // ─── Test Fixtures ───────────────────────────────────────────────────────────
 
 const createSagaInput = (overrides: Partial<CheckoutSagaInput> = {}): CheckoutSagaInput => ({
@@ -144,6 +148,7 @@ describe('PaymentCheckoutSaga', () => {
   let ambiguousRiskMonitoring: any;
   let amlReviewMonitoring: any;
   let scaExemptionTracker: any;
+  let fraudSignalResolver: any;
 
   beforeEach(() => {
     paymentRepository = createMockPaymentRepository();
@@ -157,6 +162,7 @@ describe('PaymentCheckoutSaga', () => {
     ambiguousRiskMonitoring = createMockAmbiguousRiskMonitoring();
     amlReviewMonitoring = createMockAmlReviewMonitoring();
     scaExemptionTracker = createMockScaExemptionTracker();
+    fraudSignalResolver = createMockFraudSignalResolver();
 
     saga = new PaymentCheckoutSaga(
       paymentRepository,
@@ -169,6 +175,7 @@ describe('PaymentCheckoutSaga', () => {
       ambiguousRiskMonitoring,
       amlReviewMonitoring,
       scaExemptionTracker,
+      fraudSignalResolver,
     );
   });
 

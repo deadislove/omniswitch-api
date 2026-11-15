@@ -70,3 +70,16 @@ A manual `PATCH .../reserve-policy` call automatically flips
 `riskTierAutoManaged` to `false` so a hand-tuned reserve doesn't get
 silently overwritten by the next sweep tick — re-enable via
 `PATCH .../risk-tier-auto`.
+
+---
+
+## Per-charge fraud-signal scoring
+
+Distinct from everything above: every other signal on this page is
+evaluated *per merchant*, on a rolling window, through an admin
+endpoint. This one is evaluated *per charge*, before the PSP is ever
+called, and folds straight into `POST /payments/charge`'s own
+`riskScore` response field (see [`payments.md`](./payments.md)) — there's
+no admin endpoint for it at all. Full design (velocity dimensions, the
+device-consistency check, calibration results) now lives in its own
+file: [`../../business-domain/fraud-signal-scoring.md`](../../business-domain/fraud-signal-scoring.md).

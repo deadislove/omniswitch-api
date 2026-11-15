@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { DisputePort, FindDisputesFilter } from '../../../ports/outbound/dispute.port';
 import { Dispute, DisputeStatus } from '../../../domain/aggregates/dispute.aggregate';
+import { DisputeEvidence } from '../../../domain/services/dispute-evidence';
 import { Money } from '../../../domain/value-objects/money.vo';
 import { DisputeEntity } from '../entities/dispute.entity';
 
@@ -31,6 +32,8 @@ export class DisputeTypeOrmRepository implements DisputePort {
     entity.delegationId = dispute.delegationId;
     entity.initiatedBy = dispute.initiatedBy;
     entity.merchantRiskTierAtDecision = dispute.merchantRiskTierAtDecision;
+    entity.structuredEvidence = dispute.structuredEvidence as unknown as Record<string, unknown> | undefined;
+    entity.enhancedEligibilityTypes = dispute.enhancedEligibilityTypes;
     await this.repo.save(entity);
   }
 
@@ -148,6 +151,19 @@ export class DisputeTypeOrmRepository implements DisputePort {
       delegationId: entity.delegationId,
       initiatedBy: entity.initiatedBy,
       merchantRiskTierAtDecision: entity.merchantRiskTierAtDecision,
+      structuredEvidence: this.toDomainEvidence(entity.structuredEvidence),
+      enhancedEligibilityTypes: entity.enhancedEligibilityTypes,
     });
+  }
+
+  // jsonb round-trips `transactionDates` as ISO strings, not `Date`
+  // objects — evaluateCompellingEvidence3Eligibility() needs real `Date`s
+  // (it calls .getTime()), so this reconstructs them on the way out.
+  private toDomainEvidence(raw: Record<string, unknown> | undefined): DisputeEvidence | undefined {
+    if (!raw) return undefined;
+    return {
+      ...raw,
+      transactionDates: ((raw.transactionDates as string[]) ?? []).map((d) => new Date(d)),
+    } as DisputeEvidence;
   }
 }

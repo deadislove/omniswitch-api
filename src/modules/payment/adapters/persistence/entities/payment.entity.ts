@@ -267,6 +267,17 @@ export class PaymentEntity {
   @Column({ name: 'payment_method_type', type: 'varchar', nullable: true })
   paymentMethodType?: string;
 
+  /**
+   * Which `evaluateFraudSignals()` rules fired (e.g.
+   * `DEVICE_VELOCITY_FIVEMIN_HIGH`, `HEADLESS_BROWSER_SUSPECTED`) — stored
+   * independently of `riskScore` so an auditor can see *why*, not just the
+   * blended number. See `PaymentAggregate._fraudSignalFlags`'s own
+   * docblock for why this is still independently recorded even though
+   * (unlike `pspRiskSignal`) its score contribution is blended in.
+   */
+  @Column({ name: 'fraud_signal_flags', type: 'jsonb', nullable: true })
+  fraudSignalFlags?: string[];
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

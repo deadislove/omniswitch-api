@@ -26,8 +26,12 @@ on that isn't just "this payment's status changed."
 
 ```
 NEEDS_RESPONSE ──────► UNDER_REVIEW ──────► WON
+       │                    │          │
+       │                    │          └───► LOST
        │                    │
-       │                    └─────────────► LOST
+       │                    └───► PRE_ARBITRATION ──ACCEPT──► LOST
+       │                               (ADYEN only)   │
+       │                                              └─DECLINE─► ARBITRATION ──► WON / LOST
        │
        └───────────────────────────────────► WON / LOST
               (resolved directly — withdrawn, or the
@@ -38,10 +42,28 @@ NEEDS_RESPONSE ──────► UNDER_REVIEW ──────► WON
   new dispute. `respondBy` defaults to 7 days out — a documented default,
   since neither PSP's webhook actually supplies a real deadline.
 - **`UNDER_REVIEW`**: evidence has been submitted — either an operator's
-  own submission via `POST /admin/disputes/:id/evidence`, or an automatic
-  one the auto-decision policy already sent (see below). The decision
-  now belongs solely to the PSP/card network — this platform no longer
-  has a say.
+  own submission via `POST /admin/disputes/:id/evidence`/
+  `:id/structured-evidence`, or an automatic one the auto-decision policy
+  already sent (see below). The decision now belongs to the PSP/card
+  network — this platform doesn't have a further say *unless* the issuer
+  declines the defense and the dispute is ADYEN-routed (see below).
+- **`PRE_ARBITRATION`** / **`ARBITRATION`** — **ADYEN-routed disputes
+  only.** Confirmed against each PSP's official API docs, not assumed:
+  Stripe's Dispute object `status` enum
+  (`warning_needs_response`/`warning_under_review`/`warning_closed`/
+  `needs_response`/`under_review`/`appeal_needs_response`/
+  `appeal_under_review`/`won`/`lost`/`prevented`) has no equivalent
+  stage at all — a Stripe-routed dispute can never reach either state,
+  enforced in `Dispute.openPreArbitration()` by checking `pspProvider`
+  directly, not left as a documentation-only expectation. Adyen's
+  Dispute Management API does expose this as a real, actionable stage:
+  the issuer declining the defense opens `PRE_ARBITRATION`
+  (`PREARBITRATION_OPEN`), and this platform (or an operator, or Adyen on
+  this platform's behalf when it isn't eligible to decide directly) must
+  accept (→ `LOST`, immediately) or decline (→ `ARBITRATION`, escalating
+  to the scheme for a binding ruling that later arrives as a normal
+  `WON`/`LOST` resolution webhook). See "Pre-arbitration" below for the
+  auto-decision policy.
 - **`WON`** / **`LOST`**: terminal, reached only by the PSP/card network's
   own decision arriving via webhook — never something this platform or a
   merchant decides directly. Reachable straight from `NEEDS_RESPONSE`
@@ -125,6 +147,82 @@ rather than silently marking it as responded-to. A dispute the auto-decision pol
 already moved to `UNDER_REVIEW` (a `CONTEST` case) correctly rejects a
 second, human submission with `409` — the same one-shot constraint a
 human's own submission has against itself.
+
+## Structured evidence (Compelling Evidence 3.0-shaped)
+
+`POST /admin/disputes/:id/structured-evidence` is an alternative to
+`:id/evidence` for the single highest-value, most automatable evidence
+category this platform can assemble: Visa's Compelling Evidence 3.0
+(CE3.0) rule for card-not-present fraud disputes, answerable entirely
+from this platform's own transaction history rather than needing
+anything new from the merchant.
+
+Eligibility (`evaluateCompellingEvidence3Eligibility()` in
+`dispute-evidence.ts` — numbers cross-checked against multiple
+payment-industry chargeback-management sources, consistent across
+sources, but not Visa's own Core Rules text directly, which isn't
+freely public):
+
+- At least 2 prior transactions from the same cardholder, none of them
+  themselves disputed/charged back/refunded for fraud.
+- Those prior transactions fall 120–365 days before the disputed one.
+- At least 2 data points match between the prior and disputed
+  transactions, and at least one of those matches must be an
+  account/device-level identifier (`ACCOUNT_ID`/`DEVICE_FINGERPRINT`) —
+  order-level-only coincidences (a shared IP or shipping address alone)
+  don't qualify. `DEVICE_FINGERPRINT` reuses the `deviceFingerprintId`
+  this platform's fraud-signal-scoring work already captures per charge
+  (see [`risk-and-fraud.md`](./risk-and-fraud.md#per-charge-fraud-signal-scoring-velocitydevice-consistency-signal))
+  — the same history that flags a device as high-velocity-suspicious
+  can also prove it's the *same, familiar* device across a cardholder's
+  legitimate repeat purchases.
+
+For a Stripe-routed dispute, this platform doesn't re-derive eligibility
+at all: Stripe's own `enhanced_eligibility_types` field (captured on
+`charge.dispute.created` into `Dispute.enhancedEligibilityTypes`) already
+says whether a given dispute qualifies for `visa_compelling_evidence_3` —
+there's no reason to recompute something Stripe already told this
+platform. The eligibility function above is for the Adyen path (no
+equivalent field) and as a sanity check on manually-assembled evidence
+regardless of PSP — submitting evidence that doesn't actually meet the
+criteria just wastes the one representment attempt a dispute gets.
+
+## Pre-arbitration (ADYEN only)
+
+When Adyen's issuer declines the defense submitted at the representment
+step, `PREARBITRATION_OPEN` moves the dispute to `PRE_ARBITRATION` — see
+"States" above for why this path is structurally unreachable for a
+Stripe-routed dispute. `WebhookProcessingService` reacts to this the same
+way it reacts to a new dispute being created: compute a recommendation,
+act on it immediately if confident, otherwise leave it for an operator.
+
+`decidePreArbitrationAction()` in `dispute-policy.ts` reasons over a
+normalized reason category (`FRAUD`/`AUTHORIZATION`/`PROCESSING_ERROR`/
+`CONSUMER_DISPUTE`/`UNKNOWN`) rather than either PSP's raw reason string
+directly — necessary because Stripe's `reason` field is Stripe's *own*
+normalized taxonomy (confirmed against Stripe's official docs:
+`fraudulent`/`duplicate`/`product_not_received`/etc. — the exact same
+values `AUTO_CONTESTABLE_REASONS` above already keys off), while Adyen's
+`chargebackReasonCode` exposes the **raw network code** (e.g. Visa's
+`10.4`) — two genuinely different abstraction levels, not two dialects
+of the same thing. `categorizeDisputeReason(pspProvider, reason)` maps
+either shape onto the same four-way category.
+
+| Below the auto-accept threshold | Category | Decision | Why |
+|---|---|---|---|
+| Yes | any | `ACCEPT` | Same economic reasoning as the base auto-decision policy — not worth an arbitration filing fee either. |
+| No | `FRAUD` | `MANUAL_REVIEW` | **Never** auto-declines (escalates) a fraud claim — the issuer already rejected the first defense to reach pre-arbitration at all, and a fraud claim rarely gets stronger on a second look. Committing to an arbitration fee needs a human's judgment here, not a template. |
+| No | `PROCESSING_ERROR` / `CONSUMER_DISPUTE` | `DECLINE` (escalate) | The same categories the base representment policy already treats as template-winnable — worth the filing fee to push to a binding ruling. |
+| No | `AUTHORIZATION` / `UNKNOWN` | `MANUAL_REVIEW` | No strong enough signal either way. |
+
+`ACCEPT` resolves the dispute to `LOST` immediately (Adyen: "results in
+loss") — no further cost, same as conceding at the base policy stage.
+`DECLINE` calls `PSPAdapterPort.respondToPreArbitration()` and moves the
+dispute to `ARBITRATION`, which later resolves to `WON`/`LOST` via the
+normal resolution webhook once the scheme rules (`SECOND_CHARGEBACK`
+→ `LOST`, `CHARGEBACK_REVERSED` → `WON`) — `POST /admin/disputes/:id/pre-arbitration`
+(ADMIN/OPERATOR) is the same decision, manually, for the `MANUAL_REVIEW`
+cases this auto-policy declines to touch.
 
 ## Resolution
 

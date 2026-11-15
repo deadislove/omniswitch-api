@@ -50,4 +50,15 @@ export abstract class CachePort {
    * Execute multiple commands atomically (pipeline)
    */
   abstract pipeline(commands: Array<[string, ...unknown[]]>): Promise<unknown[]>;
+
+  /**
+   * Atomic fixed-window counter: increment `key`, and set its expiry to
+   * `windowMs` only on the first hit in the window — the same single-Lua-
+   * script shape `RedisThrottlerStorage` uses for rate limiting (see that
+   * class's own docblock for why `incr()` + `expire()` as two separate
+   * calls races under concurrent requests). Used by `FraudSignalResolverService`
+   * for velocity counting (same/device/IP/merchant), a different concern
+   * from rate limiting but the identical atomicity requirement.
+   */
+  abstract incrWithWindow(key: string, windowMs: number): Promise<number>;
 }

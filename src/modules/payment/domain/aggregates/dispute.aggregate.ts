@@ -1,8 +1,23 @@
 import { Money } from '../value-objects/money.vo';
 import { PSPProvider, PaymentInitiator } from './payment.aggregate';
 import { DisputeAutoDecision } from '../services/dispute-policy';
+import { DisputeEvidence } from '../services/dispute-evidence';
 
-export type DisputeStatus = 'NEEDS_RESPONSE' | 'UNDER_REVIEW' | 'WON' | 'LOST';
+/**
+ * `PRE_ARBITRATION`/`ARBITRATION` are reachable **only for Adyen-routed
+ * disputes** — confirmed against official API docs, not assumed: Stripe's
+ * own Dispute object `status` enum
+ * (`warning_needs_response`/`warning_under_review`/`warning_closed`/
+ * `needs_response`/`under_review`/`appeal_needs_response`/
+ * `appeal_under_review`/`won`/`lost`/`prevented`) has no equivalent to
+ * either state — a Stripe-routed dispute can never reach them, enforced
+ * in `openPreArbitration()` below by checking `pspProvider`, not left as
+ * a documentation-only expectation. Adyen's Dispute Management API does
+ * expose this as a real, actionable stage (`PREARBITRATION_OPEN`, then
+ * either `PREARBITRATION_ACCEPTED` — a loss — or `PREARBITRATION_DECLINED`,
+ * escalating to `SCHEME_ARBITRATION`).
+ */
+export type DisputeStatus = 'NEEDS_RESPONSE' | 'UNDER_REVIEW' | 'PRE_ARBITRATION' | 'ARBITRATION' | 'WON' | 'LOST';
 
 // Stripe/Adyen both typically give merchants about a week to respond to a
 // dispute before it's auto-decided against them — used here as a
@@ -36,6 +51,18 @@ export class Dispute {
     private readonly _delegationId?: string,
     private readonly _initiatedBy?: PaymentInitiator,
     private readonly _merchantRiskTierAtDecision?: 'LOW' | 'MEDIUM' | 'HIGH',
+    /** Structured CE3.0-shaped evidence — see dispute-evidence.ts. `undefined` when `submitEvidence()`'s free-text path was used instead (mutually exclusive with `_evidence`, not both populated). */
+    private _structuredEvidence?: DisputeEvidence,
+    /**
+     * Stripe's own `enhanced_eligibility_types` (`visa_compelling_evidence_3`/
+     * `mastercard_compliance`/`visa_compliance`) from `charge.dispute.created`
+     * — recorded as-is rather than this system re-deriving CE3.0 eligibility
+     * itself for a Stripe-routed dispute, since Stripe already computed it.
+     * Always `undefined` for an Adyen-routed dispute (Adyen's API has no
+     * equivalent field) — see `evaluateCompellingEvidence3Eligibility()`'s
+     * own docblock for how the Adyen path determines eligibility instead.
+     */
+    private _enhancedEligibilityTypes?: string[],
   ) {}
 
   static create(params: {
@@ -73,6 +100,8 @@ export class Dispute {
       params.delegationId,
       params.initiatedBy,
       params.merchantRiskTierAtDecision,
+      undefined, // structuredEvidence
+      undefined, // enhancedEligibilityTypes
     );
   }
 
@@ -93,6 +122,8 @@ export class Dispute {
     delegationId?: string;
     initiatedBy?: PaymentInitiator;
     merchantRiskTierAtDecision?: 'LOW' | 'MEDIUM' | 'HIGH';
+    structuredEvidence?: DisputeEvidence;
+    enhancedEligibilityTypes?: string[];
   }): Dispute {
     return new Dispute(
       params.id,
@@ -111,16 +142,74 @@ export class Dispute {
       params.delegationId,
       params.initiatedBy,
       params.merchantRiskTierAtDecision,
+      params.structuredEvidence,
+      params.enhancedEligibilityTypes,
     );
   }
 
-  /** Representment — submitting evidence to contest the dispute at the PSP. */
+  /** Representment — submitting free-text evidence to contest the dispute at the PSP. */
   submitEvidence(evidence: string): void {
     if (this._status !== 'NEEDS_RESPONSE') {
       throw new Error(`Cannot submit evidence for dispute in status: ${this._status}`);
     }
     this._evidence = evidence;
     this._status = 'UNDER_REVIEW';
+    this._updatedAt = new Date();
+  }
+
+  /** Representment — same transition as submitEvidence(), but with CE3.0-shaped structured evidence instead of free text. Mutually exclusive with submitEvidence() on the same dispute: whichever is called first wins the NEEDS_RESPONSE -> UNDER_REVIEW transition, the other then throws like any other call in the wrong status. */
+  submitStructuredEvidence(evidence: DisputeEvidence): void {
+    if (this._status !== 'NEEDS_RESPONSE') {
+      throw new Error(`Cannot submit evidence for dispute in status: ${this._status}`);
+    }
+    this._structuredEvidence = evidence;
+    this._status = 'UNDER_REVIEW';
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Stripe's `enhanced_eligibility_types` from `charge.dispute.created` —
+   * record-once, same posture as `PaymentAggregate.recordInterchangeQualification()`:
+   * one claim per dispute, immune to a later retried/redelivered webhook
+   * overwriting it.
+   */
+  recordEnhancedEligibilityTypes(types: string[]): void {
+    if (this._enhancedEligibilityTypes) return;
+    this._enhancedEligibilityTypes = types;
+  }
+
+  /**
+   * The issuer declined the merchant's defense and opened pre-arbitration —
+   * Adyen's `PREARBITRATION_OPEN` webhook. Guarded to Adyen only (see this
+   * file's own `DisputeStatus` docblock) — a Stripe-routed dispute calling
+   * this is a bug in the caller (Stripe's webhook payload structurally
+   * cannot produce this), not a real-world case to handle gracefully.
+   */
+  openPreArbitration(): void {
+    if (this._pspProvider !== 'ADYEN') {
+      throw new Error(`openPreArbitration() is only valid for ADYEN disputes, got ${this._pspProvider}`);
+    }
+    if (this._status !== 'UNDER_REVIEW') {
+      throw new Error(`Cannot open pre-arbitration for dispute in status: ${this._status}`);
+    }
+    this._status = 'PRE_ARBITRATION';
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * The operator's (or Adyen's, on the operator's behalf when not eligible
+   * to decide directly) decision on an open pre-arbitration case —
+   * `ACCEPT` is an immediate, final loss (Adyen: "results in loss"), same
+   * terminal state `resolve('LOST')` reaches; `DECLINE` escalates to
+   * `SCHEME_ARBITRATION`, which later resolves to WON/LOST via `resolve()`
+   * once Adyen reports the scheme's ruling — this method only handles the
+   * decision itself, not that later ruling.
+   */
+  decidePreArbitration(decision: 'ACCEPT' | 'DECLINE'): void {
+    if (this._status !== 'PRE_ARBITRATION') {
+      throw new Error(`Cannot decide pre-arbitration for dispute in status: ${this._status}`);
+    }
+    this._status = decision === 'ACCEPT' ? 'LOST' : 'ARBITRATION';
     this._updatedAt = new Date();
   }
 
@@ -185,5 +274,11 @@ export class Dispute {
   }
   get merchantRiskTierAtDecision(): 'LOW' | 'MEDIUM' | 'HIGH' | undefined {
     return this._merchantRiskTierAtDecision;
+  }
+  get structuredEvidence(): DisputeEvidence | undefined {
+    return this._structuredEvidence;
+  }
+  get enhancedEligibilityTypes(): string[] | undefined {
+    return this._enhancedEligibilityTypes;
   }
 }

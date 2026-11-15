@@ -22,6 +22,8 @@ export function buildCheckoutSagaInput(params: {
   delegationId?: string;
   initiatedBy?: PaymentInitiator;
   agentPercentOfRemainingMonthlyBudget?: number;
+  /** Never part of `dto` — a merchant-supplied IP would defeat the point of velocity checking. Extracted server-side from the live request by the caller (e.g. `PaymentController.charge()`'s `req.ip`); omitted entirely on `ChargeApprovalService.approve()`'s deferred-replay path. */
+  clientIp?: string;
 }): CheckoutSagaInput {
   const {
     paymentId,
@@ -31,6 +33,7 @@ export function buildCheckoutSagaInput(params: {
     delegationId,
     initiatedBy,
     agentPercentOfRemainingMonthlyBudget,
+    clientIp,
   } = params;
   const amount = Money.of(dto.amount, dto.currency);
   const splits = dto.splits?.map((s) => ({ merchantId: s.merchantId, amount: Money.of(s.amount, dto.currency) }));
@@ -66,5 +69,8 @@ export function buildCheckoutSagaInput(params: {
     delegationId,
     initiatedBy,
     agentPercentOfRemainingMonthlyBudget,
+    deviceFingerprintId: dto.deviceFingerprintId,
+    deviceSignalMetadata: dto.deviceSignalMetadata,
+    clientIp,
   };
 }

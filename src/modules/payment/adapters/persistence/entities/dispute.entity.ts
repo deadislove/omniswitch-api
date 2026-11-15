@@ -42,6 +42,14 @@ export class DisputeEntity {
   @Column({ type: 'text', nullable: true })
   evidence?: string;
 
+  /** CE3.0-shaped structured evidence (see dispute-evidence.ts) — mutually exclusive with `evidence` above (`Dispute.submitStructuredEvidence()` vs `submitEvidence()`, whichever the caller used). `transactionDates` round-trips through jsonb as ISO strings; `DisputeTypeOrmRepository.toDomain()` parses them back to `Date`. */
+  @Column({ name: 'structured_evidence', type: 'jsonb', nullable: true })
+  structuredEvidence?: Record<string, unknown>;
+
+  /** Stripe's own `enhanced_eligibility_types` from `charge.dispute.created` — always `null` for an Adyen-routed dispute (no equivalent field). See `Dispute.recordEnhancedEligibilityTypes()`'s own docblock. */
+  @Column({ name: 'enhanced_eligibility_types', type: 'jsonb', nullable: true })
+  enhancedEligibilityTypes?: string[];
+
   /** Explicit type: 'varchar' — see MerchantEntity's mfaSecretCiphertext comment for why a `| undefined`-typed column needs this. */
   @Column({ name: 'auto_decision', type: 'varchar', nullable: true })
   autoDecision?: DisputeAutoDecision;

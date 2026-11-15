@@ -218,8 +218,12 @@ the cardholder's bank, never by this system. Once one exists, it has its
 own lifecycle (`NEEDS_RESPONSE → UNDER_REVIEW → WON/LOST`, though
 `UNDER_REVIEW` isn't mandatory — the PSP can hand back a final
 `WON`/`LOST` straight from `NEEDS_RESPONSE`, e.g. a withdrawn dispute or
-a lapsed response window with no evidence ever submitted), a response
-deadline, and — the part worth knowing before you touch it — an
+a lapsed response window with no evidence ever submitted; an
+ADYEN-routed dispute can additionally detour through
+`PRE_ARBITRATION`/`ARBITRATION` if the issuer declines the defense —
+structurally unreachable for a Stripe-routed one, confirmed against
+Stripe's own API docs), a response deadline, and — the part worth
+knowing before you touch it — an
 **automatic decision policy**: every new dispute is classified
 `ACCEPT`/`CONTEST`/`MANUAL_REVIEW` by amount and reason code, and
 `CONTEST` immediately auto-submits templated evidence to the PSP for

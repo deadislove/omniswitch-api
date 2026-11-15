@@ -143,6 +143,17 @@ export class PaymentAggregate {
     private _scaExemptionIndicator?: ScaExemptionType,
     private _networkTokenized?: boolean,
     private _paymentMethodType?: 'card' | 'wallet',
+    /**
+     * Which specific `evaluateFraudSignals()` rules fired (e.g.
+     * `DEVICE_VELOCITY_FIVEMIN_HIGH`, `HEADLESS_BROWSER_SUSPECTED`) —
+     * recorded independently of the blended `_riskScore`, same "don't
+     * blend away the ability to audit *why*" posture as `_pspRiskSignal`,
+     * even though (unlike `_pspRiskSignal`) this signal's *score*
+     * contribution genuinely is blended into `_riskScore` — see
+     * `calculateRiskScore()`'s own docblock for why those are different
+     * decisions.
+     */
+    private _fraudSignalFlags?: string[],
   ) {}
 
   // ─── Factory Methods ────────────────────────────────────────────────────────
@@ -193,6 +204,7 @@ export class PaymentAggregate {
       undefined, // scaExemptionIndicator
       undefined, // networkTokenized
       undefined, // paymentMethodType
+      undefined, // fraudSignalFlags
     );
 
     payment.addDomainEvent(
@@ -244,6 +256,7 @@ export class PaymentAggregate {
     scaExemptionIndicator?: ScaExemptionType;
     networkTokenized?: boolean;
     paymentMethodType?: 'card' | 'wallet';
+    fraudSignalFlags?: string[];
   }): PaymentAggregate {
     return new PaymentAggregate(
       params.id,
@@ -281,6 +294,7 @@ export class PaymentAggregate {
       params.scaExemptionIndicator,
       params.networkTokenized,
       params.paymentMethodType,
+      params.fraudSignalFlags,
     );
   }
 
@@ -733,12 +747,29 @@ export class PaymentAggregate {
    *   budget (`SpendPolicy.monthlyLimit`/`Delegation.currentMonthSpent`)
    *   — a single charge that nearly exhausts the month's budget is worth
    *   flagging even if it's within the hard per-transaction limit.
+   *
+   * `fraudSignals` is unrelated to `agentContext` above — it applies to
+   * every charge (human or agent), not just delegation-initiated ones.
+   * Unlike `pspRiskSignal` (see that field's own docblock), velocity/
+   * device-fingerprint signals genuinely are available *before* the PSP
+   * is ever called — a client-supplied device fingerprint ID arrives with
+   * the charge request itself, and velocity is this platform's own data —
+   * so `FraudSignalResolverService` resolves them and the saga passes the
+   * result in here, the same "pre-computed by the caller, this method
+   * just adds it in" shape as `agentContext`. The score contribution IS
+   * blended into `_riskScore` (unlike `pspRiskSignal`'s deliberately
+   * separate posture) — but which specific rules fired is still recorded
+   * independently on `_fraudSignalFlags`, so an auditor isn't left with
+   * only the blended number.
    */
-  calculateRiskScore(agentContext?: {
-    isFirstChargeToMerchant?: boolean;
-    /** 0-100 scale — this charge's amount as a percentage of the delegation's remaining monthly budget *before* this charge. */
-    percentOfRemainingMonthlyBudget?: number;
-  }): number {
+  calculateRiskScore(
+    agentContext?: {
+      isFirstChargeToMerchant?: boolean;
+      /** 0-100 scale — this charge's amount as a percentage of the delegation's remaining monthly budget *before* this charge. */
+      percentOfRemainingMonthlyBudget?: number;
+    },
+    fraudSignals?: { scoreContribution: number; flags: string[] },
+  ): number {
     let score = 0;
 
     // High-value transactions increase risk
@@ -758,6 +789,11 @@ export class PaymentAggregate {
       agentContext.percentOfRemainingMonthlyBudget >= 50
     ) {
       score += 15;
+    }
+
+    if (fraudSignals) {
+      score += fraudSignals.scoreContribution;
+      this._fraudSignalFlags = fraudSignals.flags;
     }
 
     this._riskScore = Math.min(score, 100);
@@ -811,6 +847,9 @@ export class PaymentAggregate {
   }
   get pspRiskSignal(): PspRiskSignal | undefined {
     return this._pspRiskSignal;
+  }
+  get fraudSignalFlags(): string[] | undefined {
+    return this._fraudSignalFlags;
   }
   get avsResult(): AvsResult | undefined {
     return this._avsResult;

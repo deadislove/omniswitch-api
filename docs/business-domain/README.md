@@ -40,11 +40,18 @@ instead; for a guided onboarding path through both, see
 - [`disputes.md`](./disputes.md) — the dispute state machine,
   representment, and the auto-decision policy that decides whether
   this platform contests one automatically
-- [`risk-and-fraud.md`](./risk-and-fraud.md) — the five independent
-  signals this platform tracks per merchant: reserve-driving risk
-  tiering, Visa VDMP/Mastercard ECP chargeback-monitoring-program
-  observation, ambiguous-payment (PSP-reliability) monitoring, AML
-  review observation, and sanctions/watchlist screening
+- [`risk-and-fraud.md`](./risk-and-fraud.md) — the six independent
+  signals this platform tracks: reserve-driving risk tiering, Visa
+  VDMP/Mastercard ECP chargeback-monitoring-program observation,
+  ambiguous-payment (PSP-reliability) monitoring, AML review
+  observation, sanctions/watchlist screening (all per-merchant), and
+  per-charge fraud-signal scoring (its own file, see below)
+- [`fraud-signal-scoring.md`](./fraud-signal-scoring.md) — the one
+  signal from the list above evaluated per-charge rather than
+  per-merchant: velocity (device/IP/merchant seen too often in a short
+  window) plus a device-consistency check, folded into `riskScore`
+  before the PSP is ever called, including the synthetic-data
+  calibration exercise and its real findings
 
 ## Marketplace & recurring billing
 

@@ -106,6 +106,7 @@ export class PaymentMapper {
       scaExemptionIndicator: entity.scaExemptionIndicator as ScaExemptionType | undefined,
       networkTokenized: entity.networkTokenized ?? undefined,
       paymentMethodType: entity.paymentMethodType as 'card' | 'wallet' | undefined,
+      fraudSignalFlags: entity.fraudSignalFlags ?? undefined,
     });
   }
 
@@ -148,6 +149,7 @@ export class PaymentMapper {
     entity.scaExemptionIndicator = aggregate.scaExemptionIndicator;
     entity.networkTokenized = aggregate.networkTokenized;
     entity.paymentMethodType = aggregate.paymentMethodType;
+    entity.fraudSignalFlags = aggregate.fraudSignalFlags;
     entity.splits = aggregate.splits?.map((s) => ({
       merchantId: s.merchantId,
       amountMinorUnits: s.amount.amountMinorUnits.toString(),

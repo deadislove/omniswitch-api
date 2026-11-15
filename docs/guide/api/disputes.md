@@ -24,7 +24,11 @@ which tier was actually in effect when this decision was made.
 ## `GET /admin/disputes`
 
 List, optionally filtered by `merchantId` and/or `status`
-(`NEEDS_RESPONSE`/`UNDER_REVIEW`/`WON`/`LOST`).
+(`NEEDS_RESPONSE`/`UNDER_REVIEW`/`PRE_ARBITRATION`/`ARBITRATION`/`WON`/`LOST`).
+`PRE_ARBITRATION`/`ARBITRATION` are reachable **only for `pspProvider:
+"ADYEN"`** — confirmed against Stripe's own API docs that Stripe's
+dispute lifecycle has no equivalent stage, enforced in the domain layer
+rather than just documented here.
 
 ## `GET /admin/disputes/:id`
 
@@ -50,10 +54,19 @@ List, optionally filtered by `merchantId` and/or `status`
   "delegationId": null,
   "initiatedBy": "human",
   "merchantRiskTierAtDecision": "MEDIUM",
+  "enhancedEligibilityTypes": null,
+  "structuredEvidence": null,
   "createdAt": "2026-01-01T00:00:00.000Z",
   "updatedAt": "2026-01-01T00:00:00.000Z"
 }
 ```
+
+`enhancedEligibilityTypes` is Stripe's own `enhanced_eligibility_types`
+from `charge.dispute.created` (e.g. `["visa_compelling_evidence_3"]`) —
+always `null` for an Adyen dispute, which has no equivalent field.
+`structuredEvidence` is populated only if `POST :id/structured-evidence`
+below was used instead of the free-text `:id/evidence` — the two are
+mutually exclusive on the same dispute.
 
 `delegationId`/`initiatedBy` are snapshotted from the disputed charge
 at dispute-creation time — data capture only, this system doesn't
@@ -82,6 +95,58 @@ calls the PSP for real.
   `NEEDS_RESPONSE` (`DISPUTE_NOT_RESPONDABLE` — already
   `CONTEST`-auto-submitted, or already resolved); `422` PSP declined the
   evidence submission (`EVIDENCE_SUBMISSION_FAILED`).
+
+## `POST /admin/disputes/:id/structured-evidence`
+
+Alternative to `:id/evidence` for Visa's Compelling Evidence 3.0
+(CE3.0) — the one evidence category this system can mostly assemble
+from its own transaction history rather than needing anything new from
+the merchant. Same `NEEDS_RESPONSE`-only/calls-the-PSP-for-real
+semantics as `:id/evidence` above.
+
+- **Body**:
+
+```json
+{
+  "priorUndisputedPaymentIds": ["pay_abc123", "pay_def456"],
+  "matchedCriteria": [
+    { "type": "DEVICE_FINGERPRINT", "value": "fp_9f8a7b6c" },
+    { "type": "IP", "value": "203.0.113.5" }
+  ],
+  "transactionDates": ["2026-07-01T00:00:00.000Z", "2026-08-15T00:00:00.000Z"],
+  "deliveryProof": "...",
+  "deviceIpMatch": "...",
+  "freeText": "..."
+}
+```
+
+`priorUndisputedPaymentIds`/`matchedCriteria` both need **at least 2**
+entries, and at least one `matchedCriteria` entry must be type
+`ACCOUNT_ID` or `DEVICE_FINGERPRINT` (not just an order-level
+coincidence like a shared IP alone) — this is Visa's actual CE3.0
+eligibility bar, not an arbitrary validation rule. `type` is one of
+`ACCOUNT_ID`/`DEVICE_FINGERPRINT`/`IP`/`SHIPPING_ADDRESS`/`EMAIL`/`PHONE`.
+
+- **Response `200`**: `DisputeSummaryDto`, now `UNDER_REVIEW`,
+  `structuredEvidence` populated
+- **Errors**: same as `:id/evidence` above
+
+## `POST /admin/disputes/:id/pre-arbitration`
+
+Decides an open `PRE_ARBITRATION` case — **ADYEN disputes only**. The
+auto-decision policy already acts on this automatically when
+confident (see
+[`../business-domain/disputes.md#pre-arbitration-adyen-only`](../../business-domain/disputes.md#pre-arbitration-adyen-only));
+this endpoint is for the cases it leaves at `MANUAL_REVIEW`.
+
+- **Body**: `{ decision: "ACCEPT" | "DECLINE" }` — `ACCEPT` concedes
+  the loss immediately (`LOST`, no further cost); `DECLINE` escalates
+  to scheme arbitration (`ARBITRATION`, commits to a filing fee —
+  resolves to `WON`/`LOST` later via the normal resolution webhook)
+- **Response `200`**: `DisputeSummaryDto`
+- **Errors**: `404` not found (`DISPUTE_NOT_FOUND`); `409` dispute
+  isn't `PRE_ARBITRATION` (`DISPUTE_NOT_IN_PRE_ARBITRATION`); `422` PSP
+  declined the response (`PRE_ARBITRATION_RESPONSE_FAILED`)
 
 ## Resolution
 
