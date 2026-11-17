@@ -194,6 +194,82 @@ worth being explicit about what's still missing:
   above — `SubscriptionNotificationListener` now delivers both events to
   a real per-merchant email/Slack/webhook channel.
 
+## Card Account Updater (Visa VAU / Mastercard ABU) — why dunning doesn't need to change
+
+Both card networks run an account-updater service (Visa Account Updater,
+Mastercard Automatic Billing Updater) that keeps a merchant's
+on-file card current — a new expiry date after a reissue, or a new PAN
+after a lost/stolen replacement — without the cardholder doing anything.
+Stripe and Adyen each expose this to a PSP-integrating platform, but
+through genuinely different mechanisms — confirmed against each PSP's
+own documentation, not assumed:
+
+- **Adyen — Real Time Account Updater.** Enabled by asking Adyen's
+  support team to turn it on and configuring which fields to receive in
+  the Customer Area — not an API call this platform makes. It triggers
+  per-decline: when a charge is refused, Adyen queries for updated card
+  data in real time and, if found, retries the *same* charge
+  automatically — Adyen's own docs describe this as appearing to the
+  merchant as a single transaction, i.e. the retry happens inside one
+  API call/response, not as a second call this platform has to issue or
+  schedule. `storedPaymentMethodId` is unchanged by this process.
+- **Stripe — Automatic Card Updates.** A background service that
+  reconciles with the card networks and updates the existing
+  `PaymentMethod` object in place — `payment_method_id` never changes.
+  Stripe emits a `payment_method.automatically_updated` webhook when
+  this happens. One documented detail worth calling out: if the update
+  changed the card number itself (not just the expiry), Stripe includes
+  `card.fingerprint` in the event's `previous_attributes`, since the
+  fingerprint is derived from the PAN. Stripe's own docs also note there
+  is no way to predict in advance which cards the networks will
+  automatically update — this isn't something this platform (or Stripe)
+  controls or can schedule around.
+
+**Deliberate decision: neither mechanism changes anything in this
+platform's dunning logic.** `SubscriptionEntity.paymentMethodId` is a
+plain opaque string — this system has no card vault, so there's nothing
+here to resync against the new card data either PSP already applied on
+its own side. Adyen keeps the same `storedPaymentMethodId`; Stripe keeps
+the same `payment_method_id` object. The dunning retry path (see
+"Dunning" above) already just replays `subscription.paymentMethodId`
+as-is on every attempt, which means it transparently picks up whichever
+card is live behind that reference without this platform doing
+anything. Writing code to re-fetch or resync `paymentMethodId` here
+would be redundant at best, and risks fighting Stripe/Adyen's own update
+if it ever raced with a concurrent dunning retry.
+
+Given that, the only engineering work that actually exists for this
+feature is:
+
+1. **Adyen: a business/ops action, not code** — ask Adyen's business
+   contact to enable Real Time Account Updater and configure which
+   fields to receive, then track that request's status via
+   `GET`/`PATCH /admin/psp-operational-config/:pspProvider/:feature` — a
+   registry for PSP account-level operational/business configuration
+   arranged outside this platform's own code (see
+   `PspOperationalConfig`'s own docblock for the general case this
+   serves beyond just Account Updater). The first real record
+   (`pspProvider=ADYEN`, `feature=ACCOUNT_UPDATER_REAL_TIME`,
+   `status=NOT_REQUESTED`) already exists in this registry; its
+   `status` is the source of truth for this business action's progress,
+   not a second place to record it.
+2. **Stripe: a visibility-only webhook handler.** `WebhookProcessingService.
+   handleStripeEvent()` handles `payment_method.automatically_updated` by
+   emitting a `payment_method.auto_updated` event per subscription
+   currently billing off that payment method (there can legitimately be
+   more than one) — carrying `subscriptionId`, `merchantId`, `last4`,
+   `expMonth`/`expYear`, and `fingerprintChanged` (derived from whether
+   `previous_attributes.card.fingerprint` was present on the event). It
+   does not write to `paymentMethodId` or any dunning field. If no
+   subscription currently references that payment method, the event is
+   still emitted (with `customerId` instead of `subscriptionId`) so the
+   update is visible even for a payment method not currently tied to an
+   active subscription. `fingerprintChanged` is a real, usable signal for
+   the "same card across attempts" gap already documented in
+   `fraud-signal-scoring.md` — a card number actually changing is exactly
+   the kind of event that gap would need to know about, not a new,
+   independently-invented data shape.
+
 ## Trials
 
 `trialDays` on creation skips the first *charge* entirely — the

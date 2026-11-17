@@ -70,6 +70,11 @@ export class SubscriptionTypeOrmRepository implements SubscriptionPort {
     return entities.map((e) => this.toDomain(e));
   }
 
+  async findByPaymentMethodId(paymentMethodId: string): Promise<Subscription[]> {
+    const entities = await this.repo.find({ where: { paymentMethodId } });
+    return entities.map((e) => this.toDomain(e));
+  }
+
   private toDomain(entity: SubscriptionEntity): Subscription {
     return Subscription.reconstitute({
       id: entity.id,

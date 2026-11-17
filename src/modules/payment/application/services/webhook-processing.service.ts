@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { randomUUID as uuidv4 } from 'crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PaymentRepositoryPort } from '../../ports/outbound/payment-repository.port';
+import { SubscriptionPort } from '../../ports/outbound/subscription.port';
 import { LedgerOutboxPort } from '../../ports/outbound/ledger-outbox.port';
 import { LedgerOutboxEvent } from '../../domain/aggregates/ledger-outbox.aggregate';
 import { PaymentAggregate, PSPProvider } from '../../domain/aggregates/payment.aggregate';
@@ -35,6 +36,7 @@ export class WebhookProcessingService {
     private readonly disputeService: DisputeService,
     private readonly chargeLedgerParams: ChargeLedgerParamsResolverService,
     private readonly reserveService: ReserveService,
+    private readonly subscriptionPort: SubscriptionPort,
   ) {}
 
   async handleStripeEvent(event: any): Promise<void> {
@@ -77,6 +79,18 @@ export class WebhookProcessingService {
         if (obj?.status === 'won' || obj?.status === 'lost') {
           await this.disputeService.resolveByPspDisputeId(obj.id, obj.status === 'won' ? 'WON' : 'LOST');
         }
+        break;
+      case 'payment_method.automatically_updated':
+        // Visibility only — see the aggregate/roadmap decision this
+        // implements: Stripe already keeps the same PaymentMethod id in
+        // place when its automatic card-updater service refreshes a
+        // card's expiry/number, so dunning's existing retry path (which
+        // just replays subscription.paymentMethodId) already picks up the
+        // update for free. This handler must never touch paymentMethodId
+        // or any dunning state — doing so would be redundant at best and
+        // would risk fighting Stripe's own update if it ever raced with a
+        // concurrent retry.
+        await this.handlePaymentMethodAutoUpdated(obj, event?.data?.previous_attributes);
         break;
       default:
         this.logger.debug(`Unhandled Stripe event type: ${type}`);
@@ -333,6 +347,53 @@ export class WebhookProcessingService {
     });
     this.publish(payment);
     this.logger.warn(`Payment ${payment.id} marked DISPUTED via ${provider} webhook`);
+  }
+
+  /**
+   * One `payment_method.auto_updated` event per subscription currently
+   * billing off this payment method — more than one subscription can
+   * legitimately share the same stored card. `fingerprintChanged` (via
+   * Stripe's own `previous_attributes.card.fingerprint`, only present
+   * when the card number itself changed, not just its expiry) feeds the
+   * "same card" gap documented on fraud-signal-scoring.ts, rather than
+   * being invented here.
+   */
+  private async handlePaymentMethodAutoUpdated(
+    obj: { id?: string; customer?: string; card?: { last4?: string; exp_month?: number; exp_year?: number } },
+    previousAttributes: { card?: { fingerprint?: string } } | undefined,
+  ): Promise<void> {
+    const paymentMethodId = obj?.id;
+    if (!paymentMethodId) {
+      this.logger.warn('Stripe payment_method.automatically_updated webhook missing payment method id, ignoring');
+      return;
+    }
+
+    const payload = {
+      paymentMethodId,
+      customerId: obj.customer,
+      last4: obj.card?.last4,
+      expMonth: obj.card?.exp_month,
+      expYear: obj.card?.exp_year,
+      fingerprintChanged: !!previousAttributes?.card?.fingerprint,
+    };
+
+    const subscriptions = await this.subscriptionPort.findByPaymentMethodId(paymentMethodId);
+    if (subscriptions.length === 0) {
+      this.logger.log(`Stripe Account Updater refreshed payment method ${paymentMethodId} (no matching subscription)`);
+      this.eventEmitter.emit('payment_method.auto_updated', payload);
+      return;
+    }
+
+    for (const subscription of subscriptions) {
+      this.eventEmitter.emit('payment_method.auto_updated', {
+        ...payload,
+        subscriptionId: subscription.id,
+        merchantId: subscription.merchantId,
+      });
+    }
+    this.logger.log(
+      `Stripe Account Updater refreshed payment method ${paymentMethodId}, affecting ${subscriptions.length} subscription(s)`,
+    );
   }
 
   private publish(payment: PaymentAggregate): void {

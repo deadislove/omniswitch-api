@@ -286,6 +286,13 @@ and omits `X-Merchant-Id` — see
 | `POST` | `/api/v1/admin/reconciliation/run` | Trigger an on-demand reconciliation run (defaults to the last hour) | JWT (ADMIN/OPERATOR) |
 | `POST` | `/api/v1/admin/psp-cost-reconciliation/run` | Compare estimated vs. actual-invoiced PSP processing fees for a window | JWT (ADMIN/OPERATOR) |
 
+### PSP Operational Config ([`platform-ops.md`](./platform-ops.md))
+
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `GET` | `/api/v1/admin/psp-operational-config` | List PSP operational config records, optionally filtered by `pspProvider` | JWT (ADMIN/OPERATOR) |
+| `PATCH` | `/api/v1/admin/psp-operational-config/:pspProvider/:feature` | Create or update (upsert) a PSP operational config record's status/contact/notes | JWT (ADMIN/OPERATOR) |
+
 ### Ledger Outbox ([`platform-ops.md`](./platform-ops.md))
 
 | Method | Path | Description | Auth |

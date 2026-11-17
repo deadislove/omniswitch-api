@@ -2,9 +2,49 @@
 
 Source: `outbox-admin.controller.ts`, `reconciliation-admin.controller.ts`,
 `legal-hold-admin.controller.ts`, `ambiguous-payment-admin.controller.ts`,
-`health.controller.ts`, `metrics.controller.ts`. These endpoints exist
-for operators and infrastructure, rather than for merchants integrating
-with the API.
+`psp-operational-config-admin.controller.ts`, `health.controller.ts`,
+`metrics.controller.ts`. These endpoints exist for operators and
+infrastructure, rather than for merchants integrating with the API.
+
+---
+
+## PSP operational config (`/admin/psp-operational-config`)
+
+A registry for PSP account-level operational/business configuration
+arranged outside this platform's own code — e.g. Adyen's Real Time
+Account Updater, enabled by asking Adyen's support team rather than
+calling an API (see
+[`../../business-domain/subscriptions.md`](../../business-domain/subscriptions.md#card-account-updater-visa-vau--mastercard-abu--why-dunning-doesnt-need-to-change)).
+Before this existed, that kind of state had nowhere to live except
+tribal knowledge (an email thread, a support ticket). `PSPProvider`
+already reserves `PAYPAL`/`CHASE` for PSPs with no adapter yet, so this
+is built as a general-purpose registry rather than a one-off special
+case for Adyen Account Updater.
+
+- **Roles**: `ADMIN`, `OPERATOR`
+- Composite key: `(pspProvider, feature)` — a single PSP can
+  accumulate more than one operational item to track over time
+  (Account Updater today, something else tomorrow).
+
+### `GET /admin/psp-operational-config`
+
+List every record, optionally filtered by `?pspProvider=`.
+
+**Shape**: `{ pspProvider, feature, status, contactReference?, notes?, lastVerifiedAt?, updatedBy?, createdAt, updatedAt }[]`
+— `status` is one of `NOT_REQUESTED` / `REQUESTED` / `ENABLED` / `DISABLED`.
+
+### `PATCH /admin/psp-operational-config/:pspProvider/:feature`
+
+Upsert semantics — creates the record if this `(pspProvider, feature)`
+pair doesn't exist yet, otherwise updates it. Free-form editing, not a
+state machine: there's no invalid-transition concept (an operator
+correcting a mistaken `ENABLED` back to `REQUESTED` is a normal,
+legitimate edit). `updatedBy` is derived from the caller's own merchant
+id, not accepted in the body.
+
+**Body**: `{ status?, contactReference?, notes?, lastVerifiedAt? }` — all optional; omitted fields are left unchanged.
+
+**Response `200`**: the full updated record, same shape as the list endpoint.
 
 ---
 

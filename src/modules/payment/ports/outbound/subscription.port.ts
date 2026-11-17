@@ -14,4 +14,12 @@ export abstract class SubscriptionPort {
 
   /** Everything the billing sweep needs to consider — not paginated, unlike findMany(). */
   abstract findDue(now: Date): Promise<Subscription[]>;
+
+  /**
+   * All subscriptions currently billing off a given PSP-tokenized payment
+   * method — more than one customer subscription can legitimately share
+   * the same stored card. Used to attribute an Account Updater webhook
+   * (see WebhookProcessingService) back to the subscription(s) it affects.
+   */
+  abstract findByPaymentMethodId(paymentMethodId: string): Promise<Subscription[]>;
 }

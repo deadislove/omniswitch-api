@@ -15,6 +15,7 @@ import { ChargeApprovalEntity } from '../modules/payment/adapters/persistence/en
 import { BnplOrderEntity } from '../modules/payment/adapters/persistence/entities/bnpl-order.entity';
 import { MerchantStatementEntity } from '../modules/payment/adapters/persistence/entities/merchant-statement.entity';
 import { MerchantTaxForm1099KEntity } from '../modules/payment/adapters/persistence/entities/merchant-tax-form-1099k.entity';
+import { PspOperationalConfigEntity } from '../modules/payment/adapters/persistence/entities/psp-operational-config.entity';
 import { MerchantEntity } from '../modules/merchant/merchant.entity';
 import { WebhookDeliveryLogEntity } from '../shared/webhook-delivery-log/webhook-delivery-log.entity';
 
@@ -64,6 +65,7 @@ export const AppDataSource = new DataSource({
     BnplOrderEntity,
     MerchantStatementEntity,
     MerchantTaxForm1099KEntity,
+    PspOperationalConfigEntity,
     WebhookDeliveryLogEntity,
   ],
   migrations: [__dirname + '/migrations/*.{ts,js}'],

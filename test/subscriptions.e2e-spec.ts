@@ -6,7 +6,7 @@ import request from 'supertest';
 import { randomUUID } from 'crypto';
 import { createTestApp } from './utils/test-app';
 import { seedMerchant, seedAdminMerchant, login, uniqueId, SeededMerchant } from './utils/seed';
-import { signHmacRequest } from './utils/signing';
+import { signHmacRequest, signStripeWebhook } from './utils/signing';
 import { SubscriptionEntity } from '../src/modules/payment/adapters/persistence/entities/subscription.entity';
 import { PaymentEntity } from '../src/modules/payment/adapters/persistence/entities/payment.entity';
 
@@ -724,6 +724,107 @@ describe('Recurring billing / subscriptions (e2e)', () => {
       expect(cancelRes.body.status).toBe('CANCELED');
       expect(cancelRes.body.cancelAtPeriodEnd).toBe(false);
       expect(cancelRes.body.canceledAt).toBeTruthy();
+    });
+  });
+
+  describe('Stripe Account Updater (payment_method.automatically_updated)', () => {
+    it('records a payment_method.auto_updated event per affected subscription, and never touches paymentMethodId', async () => {
+      const merchant = await seedMerchant(app, { merchantId: uniqueId('subacctupd') });
+      const token = await login(app, merchant.apiKeyId, merchant.apiKeySecret);
+      // A unique value, not the shared 'pm_card_visa' literal every other
+      // test in this file uses — findByPaymentMethodId() must only pick up
+      // this test's own subscription(s), not every other subscription ever
+      // created against the mock PSP's default card across the suite.
+      const paymentMethodId = 'pm_card_visa_' + uniqueId('pm');
+
+      const createRes = await signedRequest(merchant, token, 'post', '/api/v1/subscriptions', {
+        amount: 15,
+        currency: 'USD',
+        customerId: uniqueId('cust'),
+        interval: 'month',
+        paymentMethodId,
+      }).expect(201);
+      // SubscriptionResponseDto never exposes paymentMethodId over the API
+      // at all — confirm the stored value directly instead.
+      const beforeEntity = await findOneOnMaster(SubscriptionEntity, { id: createRes.body.id });
+      expect(beforeEntity?.paymentMethodId).toBe(paymentMethodId);
+
+      const eventEmitter = app.get(EventEmitter2);
+      const autoUpdatedEvents: any[] = [];
+      const listener = (p: any) => autoUpdatedEvents.push(p);
+      eventEmitter.on('payment_method.auto_updated', listener);
+
+      try {
+        const body = JSON.stringify({
+          id: 'evt_' + uniqueId('test'),
+          type: 'payment_method.automatically_updated',
+          data: {
+            object: {
+              id: paymentMethodId,
+              customer: 'cus_' + uniqueId('cust'),
+              card: { last4: '4242', exp_month: 9, exp_year: 2031 },
+            },
+            // Present here (card.fingerprint moved) — simulates the card
+            // number itself changing, not just its expiry.
+            previous_attributes: { card: { fingerprint: 'old_fingerprint_value' } },
+          },
+        });
+        await request(app.getHttpServer())
+          .post('/api/v1/webhooks/stripe')
+          .set('Stripe-Signature', signStripeWebhook(process.env.STRIPE_WEBHOOK_SECRET!, body))
+          .set('Content-Type', 'application/json')
+          .send(body)
+          .expect(200);
+      } finally {
+        eventEmitter.off('payment_method.auto_updated', listener);
+      }
+
+      expect(autoUpdatedEvents).toHaveLength(1);
+      expect(autoUpdatedEvents[0]).toMatchObject({
+        paymentMethodId,
+        subscriptionId: createRes.body.id,
+        merchantId: merchant.merchantId,
+        last4: '4242',
+        expMonth: 9,
+        expYear: 2031,
+        fingerprintChanged: true,
+      });
+
+      // The decision this proves: dunning's existing retry path already
+      // reuses subscription.paymentMethodId as-is, so this webhook must be
+      // pure visibility — it must NOT rewrite the stored reference.
+      const afterEntity = await findOneOnMaster(SubscriptionEntity, { id: createRes.body.id });
+      expect(afterEntity?.paymentMethodId).toBe(paymentMethodId);
+    });
+
+    it('a payment method with no matching subscription still emits the event, with no subscriptionId', async () => {
+      const eventEmitter = app.get(EventEmitter2);
+      const autoUpdatedEvents: any[] = [];
+      const listener = (p: any) => autoUpdatedEvents.push(p);
+      eventEmitter.on('payment_method.auto_updated', listener);
+      const paymentMethodId = 'pm_card_visa_' + uniqueId('orphan');
+
+      try {
+        const body = JSON.stringify({
+          id: 'evt_' + uniqueId('test'),
+          type: 'payment_method.automatically_updated',
+          data: {
+            object: { id: paymentMethodId, card: { last4: '1234', exp_month: 1, exp_year: 2030 } },
+          },
+        });
+        await request(app.getHttpServer())
+          .post('/api/v1/webhooks/stripe')
+          .set('Stripe-Signature', signStripeWebhook(process.env.STRIPE_WEBHOOK_SECRET!, body))
+          .set('Content-Type', 'application/json')
+          .send(body)
+          .expect(200);
+      } finally {
+        eventEmitter.off('payment_method.auto_updated', listener);
+      }
+
+      expect(autoUpdatedEvents).toHaveLength(1);
+      expect(autoUpdatedEvents[0]).toMatchObject({ paymentMethodId, fingerprintChanged: false });
+      expect(autoUpdatedEvents[0].subscriptionId).toBeUndefined();
     });
   });
 

@@ -30,6 +30,11 @@ import { MerchantTaxFormPort } from './ports/outbound/merchant-tax-form.port';
 import { TaxForm1099KService } from './application/services/tax-form-1099k.service';
 import { MerchantTaxForm1099KController } from './application/controllers/merchant-tax-form-1099k.controller';
 import { MerchantTaxForm1099KAdminController } from './application/controllers/merchant-tax-form-1099k-admin.controller';
+import { PspOperationalConfigEntity } from './adapters/persistence/entities/psp-operational-config.entity';
+import { PspOperationalConfigTypeOrmRepository } from './adapters/persistence/repositories/psp-operational-config-typeorm.repository';
+import { PspOperationalConfigPort } from './ports/outbound/psp-operational-config.port';
+import { PspOperationalConfigService } from './application/services/psp-operational-config.service';
+import { PspOperationalConfigAdminController } from './application/controllers/psp-operational-config-admin.controller';
 import { PayoutSweepRunEntity } from './adapters/persistence/entities/payout-sweep-run.entity';
 import { DelegationEntity } from './adapters/persistence/entities/delegation.entity';
 import { ChargeApprovalEntity } from './adapters/persistence/entities/charge-approval.entity';
@@ -189,6 +194,7 @@ import { WebhookDeliveryAdminController } from './application/controllers/webhoo
       BnplOrderEntity,
       MerchantStatementEntity,
       MerchantTaxForm1099KEntity,
+      PspOperationalConfigEntity,
     ]),
     // No separate ThrottlerModule registration here: @nestjs/throttler's
     // ThrottlerModule is @Global(), so there is exactly one
@@ -234,6 +240,7 @@ import { WebhookDeliveryAdminController } from './application/controllers/webhoo
     AmbiguousRiskAdminController,
     AmlReviewAdminController,
     ChargebackMonitoringAdminController,
+    PspOperationalConfigAdminController,
     PspCostReconciliationAdminController,
     WebhookDeliveryAdminController,
     BnplController,
@@ -313,6 +320,11 @@ import { WebhookDeliveryAdminController } from './application/controllers/webhoo
       useClass: MerchantTaxForm1099KTypeOrmRepository,
     },
     TaxForm1099KService,
+    {
+      provide: PspOperationalConfigPort,
+      useClass: PspOperationalConfigTypeOrmRepository,
+    },
+    PspOperationalConfigService,
     // Real adapters as ordinary providers (each has its own ConfigService
     // dependency), then a useFactory picks which one BankTransferPort
     // actually resolves to at DI-container build time — BANK_TRANSFER_PROVIDER
