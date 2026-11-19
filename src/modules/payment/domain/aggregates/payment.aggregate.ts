@@ -1,6 +1,6 @@
 import { Money } from '../value-objects/money.vo';
 import { PaymentStatus, assertValidTransition } from '../value-objects/payment-status.vo';
-import { BinInfo } from '../value-objects/bin-info.vo';
+import { BinInfo, CardType } from '../value-objects/bin-info.vo';
 import { DomainEvent } from '../events/domain-event.base';
 import { classifyDeclineCode, DeclineCategory } from '../services/decline-code-classifier';
 import { AvsResult, CvvResult, InterchangeQualificationResult } from '../services/interchange-qualification';
@@ -154,6 +154,19 @@ export class PaymentAggregate {
      * decisions.
      */
     private _fraudSignalFlags?: string[],
+    /**
+     * Visibility/audit marker only — never read by any routing decision.
+     * `true` when `binInfo` was known at creation time and indicated a US
+     * debit card (`country === 'US' && cardType === CardType.DEBIT`);
+     * `undefined` when no `binInfo` was available (e.g. a subscription
+     * renewal charge). The actual Durbin Amendment / Regulation II
+     * dual-network routing obligation falls on the card issuer and the
+     * PSP's own processing stack, not on this platform — see
+     * `ledger-and-settlement.md`'s smart-routing section. This field
+     * exists so a compliance report can find which payments fall in
+     * scope without re-deriving it from `binInfo`'s raw JSONB blob.
+     */
+    private readonly _durbinDebitCnpInScope?: boolean,
   ) {}
 
   // ─── Factory Methods ────────────────────────────────────────────────────────
@@ -205,6 +218,7 @@ export class PaymentAggregate {
       undefined, // networkTokenized
       undefined, // paymentMethodType
       undefined, // fraudSignalFlags
+      params.binInfo ? params.binInfo.country === 'US' && params.binInfo.cardType === CardType.DEBIT : undefined,
     );
 
     payment.addDomainEvent(
@@ -257,6 +271,7 @@ export class PaymentAggregate {
     networkTokenized?: boolean;
     paymentMethodType?: 'card' | 'wallet';
     fraudSignalFlags?: string[];
+    durbinDebitCnpInScope?: boolean;
   }): PaymentAggregate {
     return new PaymentAggregate(
       params.id,
@@ -295,6 +310,7 @@ export class PaymentAggregate {
       params.networkTokenized,
       params.paymentMethodType,
       params.fraudSignalFlags,
+      params.durbinDebitCnpInScope,
     );
   }
 
@@ -850,6 +866,10 @@ export class PaymentAggregate {
   }
   get fraudSignalFlags(): string[] | undefined {
     return this._fraudSignalFlags;
+  }
+  /** Visibility/audit marker only — see the constructor param's own docblock. Never read by any routing decision. */
+  get durbinDebitCnpInScope(): boolean | undefined {
+    return this._durbinDebitCnpInScope;
   }
   get avsResult(): AvsResult | undefined {
     return this._avsResult;

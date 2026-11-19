@@ -76,7 +76,9 @@ instead; for a guided onboarding path through both, see
   terms: marketplace splits, subscriptions, risk tiering/reserves,
   dispute resolution policy, cross-border settlement, and agentic
   payments all have a real mechanism built now — this covers what's
-  still only partly done in each, plus the business framing throughout
+  still only partly done in each, plus the business framing throughout;
+  also tracks debit network routing (Durbin Amendment / Regulation II)
+  as a pre-launch business action item, not an engineering gap
 
 ## Client SDKs
 

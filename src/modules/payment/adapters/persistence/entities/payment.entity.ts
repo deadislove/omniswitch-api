@@ -278,6 +278,19 @@ export class PaymentEntity {
   @Column({ name: 'fraud_signal_flags', type: 'jsonb', nullable: true })
   fraudSignalFlags?: string[];
 
+  /**
+   * Visibility/audit marker only — true when `binInfo` indicated a US
+   * debit card at creation time. See
+   * `PaymentAggregate._durbinDebitCnpInScope`'s own docblock: never read
+   * by any routing decision, exists so a compliance report doesn't have
+   * to re-derive this from `binInfo`'s raw JSONB blob on every query.
+   * Nullable because a payment with no `binInfo` (e.g. a subscription
+   * renewal) has nothing to compute this from.
+   */
+  @Column({ name: 'durbin_debit_cnp_in_scope', type: 'boolean', nullable: true })
+  @Index()
+  durbinDebitCnpInScope?: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

@@ -107,6 +107,7 @@ export class PaymentMapper {
       networkTokenized: entity.networkTokenized ?? undefined,
       paymentMethodType: entity.paymentMethodType as 'card' | 'wallet' | undefined,
       fraudSignalFlags: entity.fraudSignalFlags ?? undefined,
+      durbinDebitCnpInScope: entity.durbinDebitCnpInScope ?? undefined,
     });
   }
 
@@ -150,6 +151,7 @@ export class PaymentMapper {
     entity.networkTokenized = aggregate.networkTokenized;
     entity.paymentMethodType = aggregate.paymentMethodType;
     entity.fraudSignalFlags = aggregate.fraudSignalFlags;
+    entity.durbinDebitCnpInScope = aggregate.durbinDebitCnpInScope;
     entity.splits = aggregate.splits?.map((s) => ({
       merchantId: s.merchantId,
       amountMinorUnits: s.amount.amountMinorUnits.toString(),

@@ -1,6 +1,7 @@
 import { PaymentAggregate } from './payment.aggregate';
 import { PaymentStatus } from '../value-objects/payment-status.vo';
 import { Money } from '../value-objects/money.vo';
+import { BinInfo, CardBrand, CardType } from '../value-objects/bin-info.vo';
 
 /**
  * PaymentAggregate.declineCategory generalizes
@@ -71,5 +72,71 @@ describe('PaymentAggregate.declineCategory', () => {
     payment.markFailed('card stolen', 'stolen_card');
     expect(payment.pspProvider).toBe('STRIPE');
     expect(payment.declineCategory).toBe('HARD_DECLINE');
+  });
+});
+
+/**
+ * durbinDebitCnpInScope is a visibility/audit marker only — see the
+ * aggregate's own docblock on the field. It must never drive a routing
+ * decision; this suite only proves the derivation itself (US + DEBIT at
+ * creation time) is correct, not that anything downstream reacts to it.
+ */
+describe('PaymentAggregate.durbinDebitCnpInScope', () => {
+  const buildBinInfo = (country: string, cardType: CardType) =>
+    new BinInfo({ bin: '42424242', country, cardBrand: CardBrand.VISA, cardType });
+
+  it('is true for a US debit card', () => {
+    const payment = PaymentAggregate.create({
+      id: 'pay_durbin_us_debit',
+      amount: Money.of(20, 'USD'),
+      idempotencyKey: 'idem_durbin_us_debit',
+      metadata: { merchantId: 'merchant_test' },
+      binInfo: buildBinInfo('US', CardType.DEBIT),
+    });
+    expect(payment.durbinDebitCnpInScope).toBe(true);
+  });
+
+  it('is false for a US credit card', () => {
+    const payment = PaymentAggregate.create({
+      id: 'pay_durbin_us_credit',
+      amount: Money.of(20, 'USD'),
+      idempotencyKey: 'idem_durbin_us_credit',
+      metadata: { merchantId: 'merchant_test' },
+      binInfo: buildBinInfo('US', CardType.CREDIT),
+    });
+    expect(payment.durbinDebitCnpInScope).toBe(false);
+  });
+
+  it('is false for a non-US debit card', () => {
+    const payment = PaymentAggregate.create({
+      id: 'pay_durbin_non_us_debit',
+      amount: Money.of(20, 'USD'),
+      idempotencyKey: 'idem_durbin_non_us_debit',
+      metadata: { merchantId: 'merchant_test' },
+      binInfo: buildBinInfo('GB', CardType.DEBIT),
+    });
+    expect(payment.durbinDebitCnpInScope).toBe(false);
+  });
+
+  it('is undefined when no binInfo is available (e.g. a subscription renewal)', () => {
+    const payment = PaymentAggregate.create({
+      id: 'pay_durbin_no_bininfo',
+      amount: Money.of(20, 'USD'),
+      idempotencyKey: 'idem_durbin_no_bininfo',
+      metadata: { merchantId: 'merchant_test' },
+    });
+    expect(payment.durbinDebitCnpInScope).toBeUndefined();
+  });
+
+  it('round-trips through reconstitute() unchanged', () => {
+    const payment = PaymentAggregate.reconstitute({
+      id: 'pay_durbin_reconstitute',
+      amount: Money.of(20, 'USD'),
+      status: PaymentStatus.SUCCEEDED,
+      idempotencyKey: 'idem_durbin_reconstitute',
+      metadata: { merchantId: 'merchant_test' },
+      durbinDebitCnpInScope: true,
+    });
+    expect(payment.durbinDebitCnpInScope).toBe(true);
   });
 });

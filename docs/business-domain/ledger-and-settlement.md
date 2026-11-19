@@ -128,6 +128,55 @@ such tiers to spread across), and faking it would mean inventing a
 second routing decision with no real data behind it to make it feel
 like more than an arbitrary `switch` statement.
 
+**US debit card network routing (Durbin Amendment / Regulation II): a
+PSP-level capability, not another local routing layer.** Unlike
+Multi-MID routing above, this *was* initially assumed to need a new
+layer inside `SmartRoutingStrategy` — confirmed, against the Fed's own
+[Regulation II page](https://www.federalreserve.gov/paymentsystems/regii-about.htm)
+and the [2022 final rule](https://www.federalregister.gov/documents/2022/10/11/2022-21838/debit-card-interchange-fees-and-routing)
+(12 CFR 235.7(b), effective 2023-07-01 for card-not-present
+transactions), that this assumption was wrong. The rule's obligated
+parties are the card **issuer** (must enable at least two unaffiliated
+networks) and the **network** (must not inhibit routing choice) — not
+the merchant or its orchestration layer. In practice, the entity that
+actually executes the network-selection decision is the acquirer/PSP's
+own processing stack: Adyen's "Intelligent Payment Routing" for US
+debit is an **account-level toggle** (per
+[Adyen's own documentation](https://www.adyen.com/knowledge-hub/maximize-your-profit-now-with-intelligent-payment-routing-for-us-debit-cards),
+"flip a switch to activate" — no API parameter, no code on the calling
+platform's side), the same account-configuration-not-code shape already
+established for Adyen's Real Time Account Updater (see
+[`subscriptions.md`](./subscriptions.md#card-account-updater-visa-vau--mastercard-abu--why-dunning-doesnt-need-to-change)).
+Whether Stripe has an equivalent mechanism is **unconfirmed** — no
+public documentation was found either way, and this must not be assumed
+from Adyen's behavior. `BinInfo.cardType` (`CardType.DEBIT`) exists but
+is deliberately **not** read by `SmartRoutingStrategy` — this platform's
+smart routing only ever decides Stripe vs. Adyen; which clearing network
+a debit transaction uses underneath whichever PSP wins that decision is
+not a layer this codebase can reach into, the same reasoning Multi-MID
+routing above is left unmodeled for, just for a different root cause
+(there, no real data to route against; here, no capability surface to
+route through). `PaymentAggregate.durbinDebitCnpInScope` records,
+purely for visibility/audit, which payments were a US debit card at
+creation time (`binInfo.country === 'US' && binInfo.cardType ===
+CardType.DEBIT`) — it is never read by any routing or scoring logic.
+
+The three other target markets were researched independently rather
+than assumed to follow the US pattern: **Canada**'s Code of Conduct for
+the Payment Card Industry (voluntary, FCAC-monitored) does not address
+card-not-present routing at all — only co-badge branding parity and a
+merchant's card-acceptance choice; no mandate applicable to a
+card-not-present platform was found. **Singapore** — no MAS requirement
+analogous to least-cost routing was found for NETS debit; this is an
+absence of evidence, not confirmed non-existence. **Australia**'s RBA
+least-cost routing policy is *not* legally mandatory (the RBA's own
+language is "expected to offer and promote," not "required"), covers
+both card-present and card-not-present transactions, and — per the
+RBA's 2026-03 conclusions paper — is still an open policy question
+("whether further regulatory intervention is appropriate"), making it
+the one market of the three worth periodically re-checking rather than
+treating as closed.
+
 ## Reconciliation
 
 The mechanisms above (double-entry validation, the outbox pattern —

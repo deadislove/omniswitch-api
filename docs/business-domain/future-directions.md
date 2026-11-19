@@ -313,6 +313,50 @@ What genuinely remains:
 
 ---
 
+## Debit Network Routing (Durbin Amendment / Regulation II)
+
+See [`ledger-and-settlement.md`](./ledger-and-settlement.md#smart-psp-routing)
+for the full research findings (US Reg II scope, Adyen/Stripe capability
+check, and the Canada/Singapore/Australia market-by-market conclusions).
+This section exists to flag what's a genuine **business action item**,
+not an engineering gap — there is no code change blocked on anything
+below; the gap is organizational, between now and whenever this platform
+actually launches in the US market.
+
+**⚠️ Before launching in the US market, confirm these — not previously
+needed because this platform has never actually been live there for
+debit card volume:**
+
+1. **Adyen — confirm whether "Intelligent Payment Routing" (US debit
+   network selection) should be enabled.** This is an account-level
+   toggle arranged through Adyen's own business/technical contact, not
+   an API call — see `ledger-and-settlement.md`'s smart-routing section
+   for why. Tracked via the PSP operational-config registry (the same
+   mechanism Account Updater uses): `pspProvider=ADYEN`,
+   `feature=INTELLIGENT_PAYMENT_ROUTING`, currently seeded at
+   `status=NOT_REQUESTED`. Update that record's `status` via
+   `PATCH /admin/psp-operational-config/:pspProvider/:feature` once this
+   is actually requested/confirmed — don't track progress anywhere else.
+2. **Stripe — confirm whether an equivalent mechanism exists at all.**
+   No public documentation was found either way during this research
+   pass (see `ledger-and-settlement.md`). This is not something to
+   assume from Adyen's answer — if Stripe genuinely has no equivalent,
+   that's a real factor in whether Stripe should be the preferred PSP
+   for US debit card-not-present volume specifically, which would need
+   to be escalated as a business decision, not resolved in code.
+3. **Re-check Australia's RBA stance if/when this platform has merchants
+   there.** Unlike Canada/Singapore (where research found no applicable
+   requirement at all), Australia's least-cost-routing policy is an
+   explicitly open, evolving regulatory question as of the RBA's 2026-03
+   conclusions paper — not a one-time research item that's permanently
+   closed.
+
+None of the three above are blocked on this platform's own code — the
+`PaymentAggregate.durbinDebitCnpInScope` visibility/audit field and the
+PSP operational-config registry record already exist so that whoever
+picks this up next (an operator, not necessarily an engineer) has
+somewhere real to track it, rather than starting from zero.
+
 ## Agentic Payments
 
 The standards in this space (Stripe's agentic commerce tooling, Google's
