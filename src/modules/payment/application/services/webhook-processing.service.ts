@@ -244,6 +244,7 @@ export class WebhookProcessingService {
       settlementConversion,
       reserveHold,
       splits,
+      surcharge: payment.surchargeAmount,
     });
 
     await this.dataSource.transaction(async (manager) => {

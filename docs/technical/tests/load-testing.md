@@ -827,6 +827,42 @@ as Findings #4–6: no measurable `NetworkPolicy` cost, now confirmed for
 every data-layer dependency (Postgres, Redis, Vault) plus the full HTTP
 charge path that this app's `NetworkPolicy` actually gates.
 
+## Finding #8: surcharge validation adds no measurable charge-latency overhead
+
+Added alongside the surcharge feature (see
+`docs/business-domain/ledger-and-settlement.md`'s surcharge section and
+`domain/services/surcharge.ts`) to answer a narrower question than
+Finding #1's unmeasured ceiling: does `validateSurcharge()` plus
+`SurchargeConfigService`'s lookups — both pure, in-memory, no extra DB or
+network round trip — add anything noticeable on top of the existing
+charge path.
+
+**Method**: `scripts/load-test/artillery-surcharge.yml` +
+`surcharge-processor.js`, against the same Docker Compose `api` container
+(built from the real production Dockerfile target) as Findings #1–2, with
+`RATE_LIMIT_MAX`/`AUTH_LOGIN_RATE_LIMIT`/`CHARGE_RATE_LIMIT_MAX` raised for
+the run (same reasoning as those findings — this measures the app's own
+path, not the rate limiter). 20 merchants, same warm-up/ramp/sustained-load
+phases as `artillery-config.yml`. Two scenarios at equal weight in the
+*same* run — a charge with a surcharge (10bps of the base amount,
+comfortably under every configured cap, so this measures the validation
+path's cost, not the rejection path's) and a charge with no surcharge at
+all — isolates the comparison from run-to-run variance a separate run per
+scenario would otherwise confound.
+
+| Scenario | Count | Mean | p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| Charge, no surcharge (baseline) | 2834 | 120.8ms | 26.8ms | 713.5ms | 1274.3ms |
+| Charge, with surcharge | 2844 | 121.3ms | 25.8ms | 772.9ms | 1249.1ms |
+
+0 failures across 6300 total requests (both scenarios plus health checks).
+The ~0.5ms mean difference and overlapping p50/p95/p99 ranges are within
+ordinary run-to-run noise — orders of magnitude smaller than the
+hundreds-of-milliseconds p95/p99 this run's own mock-psp/Postgres
+round-trips already contribute under the "Sustained load" phase. No
+measurable cost from the surcharge path, and no correctness regression
+(booking/validation logic) under concurrent load either.
+
 ## What this doesn't cover
 
 - **The charge path's own ceiling is still unmeasured** — Finding #1

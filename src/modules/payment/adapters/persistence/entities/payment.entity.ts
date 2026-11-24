@@ -291,6 +291,21 @@ export class PaymentEntity {
   @Index()
   durbinDebitCnpInScope?: boolean;
 
+  /**
+   * Consumer-facing card-fee add-on, in the same currency as
+   * `amountMinorUnits`/`currencyCode` (surcharge never carries its own
+   * currency — see `ChargePaymentDto.surchargeAmount`'s own docblock).
+   * Nullable because most payments have no surcharge at all, not because
+   * of a per-PSP gate. See `PaymentAggregate._surchargeAmount`'s own
+   * docblock for the full booking/scope rationale.
+   */
+  @Column({ name: 'surcharge_amount_minor_units', type: 'bigint', nullable: true })
+  surchargeAmountMinorUnits?: string;
+
+  /** See `PaymentAggregate._surchargeDisclosureAcknowledged`'s own docblock — an attestation, not a validated fact. */
+  @Column({ name: 'surcharge_disclosure_acknowledged', type: 'boolean', nullable: true })
+  surchargeDisclosureAcknowledged?: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

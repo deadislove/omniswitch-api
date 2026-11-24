@@ -152,6 +152,16 @@ export class LedgerOutboxEvent {
    * and everything downstream of "net amount" — the FX_CLEARING/MERCHANT
    * legs — uses net-of-reserve instead of the full net amount.
    *
+   * `surcharge` is a consumer-facing card-fee add-on, not sale revenue —
+   * it books as its own MERCHANT credit, entirely outside the
+   * fee/reserve/split flow below (never reduced by `platformFee`, never
+   * held by `reserveHold`, never divided by `splits`), and inflates the
+   * `PSP_SETTLEMENT` debit by the same amount, since that's the actual
+   * total debited from the cardholder's card. See
+   * `docs/business-domain/ledger-and-settlement.md`'s surcharge section
+   * for the full rationale, including why refund interaction with
+   * surcharge is explicitly out of scope for now.
+   *
    * `splits` divides the (net-of-fee, net-of-reserve) payout amount across
    * one or more CONNECTED merchants instead of crediting all of it to
    * `params.merchantId` — a marketplace charge routing part of its
@@ -193,16 +203,18 @@ export class LedgerOutboxEvent {
         provider: string;
       };
     }[];
+    surcharge?: Money;
   }): LedgerOutboxEvent {
     const netAmount = params.amount.subtract(params.platformFee);
     const payoutAmount = params.reserveHold ? netAmount.subtract(params.reserveHold.amount) : netAmount;
+    const pspSettlementAmount = params.surcharge ? params.amount.add(params.surcharge) : params.amount;
 
     const entries: LedgerEntry[] = [
       {
         accountId: 'PSP_SETTLEMENT_ACCOUNT',
         accountType: 'PSP_SETTLEMENT',
         entryType: 'DEBIT',
-        amount: params.amount,
+        amount: pspSettlementAmount,
         description: `PSP settlement debit for payment ${params.paymentId}`,
       },
       {
@@ -213,6 +225,16 @@ export class LedgerOutboxEvent {
         description: `Platform fee for payment ${params.paymentId}`,
       },
     ];
+
+    if (params.surcharge && !params.surcharge.isZero()) {
+      entries.push({
+        accountId: params.merchantId,
+        accountType: 'MERCHANT',
+        entryType: 'CREDIT',
+        amount: params.surcharge,
+        description: `Surcharge collected (passed through to merchant) for payment ${params.paymentId}`,
+      });
+    }
 
     if (params.reserveHold) {
       entries.push({

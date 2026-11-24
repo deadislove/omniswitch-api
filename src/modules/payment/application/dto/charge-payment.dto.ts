@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsObject,
   IsArray,
+  IsBoolean,
   ArrayMaxSize,
   ValidateNested,
   MinLength,
@@ -214,6 +215,28 @@ export class ChargePaymentDto {
   @ValidateNested({ each: true })
   @Type(() => ChargeSplitDto)
   splits?: ChargeSplitDto[];
+
+  @ApiPropertyOptional({
+    example: 2.99,
+    description:
+      'Card-fee surcharge passed through to the cardholder, on top of `amount`, in the same currency. Requires ' +
+      '`surchargeDisclosureAcknowledged: true` and `captureMethod` "automatic" (the default) — rejected otherwise. ' +
+      "Validated against a per-PSP cap and a banned-region list (see SurchargeConfigService) before the PSP is ever called.",
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 8 })
+  @IsPositive()
+  surchargeAmount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Attestation that Visa/Mastercard surcharge disclosure was shown to the cardholder before this charge — this ' +
+      'API has no checkout UI of its own to verify disclosure content against, so this only records the caller\'s ' +
+      'attestation. Required (must be `true`) whenever `surchargeAmount` is set; ignored otherwise.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  surchargeDisclosureAcknowledged?: boolean;
 }
 
 export class EstimatedFeeDto {
@@ -261,6 +284,9 @@ export class ChargePaymentResponseDto {
 
   @ApiPropertyOptional({ type: EstimatedFeeDto })
   estimatedFee?: EstimatedFeeDto;
+
+  @ApiPropertyOptional({ example: 2.99, description: 'Echoes the surcharge requested on this charge, if any — see ChargePaymentDto.surchargeAmount.' })
+  surchargeAmount?: number;
 
   @ApiPropertyOptional({
     example: 91.23,
@@ -417,6 +443,9 @@ export class PaymentDetailResponseDto {
       "Whether this authorization came from a wallet (Apple Pay/Google Pay) rather than a typed-in card, read from the PSP's own response. Null only when there was no card charge to read it from at all (e.g. a REQUIRES_ACTION response) — unlike networkTokenized, not gated behind a per-PSP opt-in.",
   })
   paymentMethodType?: 'card' | 'wallet' | null;
+
+  @ApiPropertyOptional({ example: 2.99, description: 'The surcharge collected on this charge, if any — see ChargePaymentDto.surchargeAmount. Passed through to the merchant, not subject to platformFeeBps/feeTiers.' })
+  surchargeAmount?: number;
 
   @ApiProperty()
   createdAt: string;

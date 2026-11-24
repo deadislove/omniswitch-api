@@ -7,6 +7,10 @@ what a PSP actually charges *this platform* to process that charge. See
 fits into the double-entry model, and
 [`risk-and-fraud.md`](./risk-and-fraud.md) for the reserve mechanism
 (a related but distinct withholding, computed separately from the fee).
+A **surcharge** — a consumer-facing card-fee add-on a merchant passes
+through to its own customer — is a different concept entirely, computed
+and booked independently of everything on this page; see
+[`ledger-and-settlement.md`'s Surcharge section](./ledger-and-settlement.md#surcharge).
 
 ## Platform fee rate
 

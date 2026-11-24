@@ -19,6 +19,7 @@ import { PaymentStatus } from '../../domain/value-objects/payment-status.vo';
 import { Money } from '../../domain/value-objects/money.vo';
 import { BinInfo, CardBrand, CardType } from '../../domain/value-objects/bin-info.vo';
 import { ChargeLedgerParamsResolverService } from '../services/charge-ledger-params-resolver.service';
+import { SurchargeConfigService } from '../services/surcharge-config.service';
 
 // ─── Mock Factories ──────────────────────────────────────────────────────────
 
@@ -176,6 +177,10 @@ describe('PaymentCheckoutSaga', () => {
       amlReviewMonitoring,
       scaExemptionTracker,
       fraudSignalResolver,
+      new SurchargeConfigService(
+        { get: (_key: string, def: unknown) => def } as any,
+        { getSchedule: () => ({ feePercentage: 2.9, fixedFeeMinorUnits: 30 }) } as any,
+      ),
     );
   });
 

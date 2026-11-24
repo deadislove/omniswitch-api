@@ -14,12 +14,15 @@ A registry for PSP account-level operational/business configuration
 arranged outside this platform's own code — e.g. Adyen's Real Time
 Account Updater, enabled by asking Adyen's support team rather than
 calling an API (see
-[`../../business-domain/subscriptions.md`](../../business-domain/subscriptions.md#card-account-updater-visa-vau--mastercard-abu--why-dunning-doesnt-need-to-change)).
-Before this existed, that kind of state had nowhere to live except
-tribal knowledge (an email thread, a support ticket). `PSPProvider`
-already reserves `PAYPAL`/`CHASE` for PSPs with no adapter yet, so this
-is built as a general-purpose registry rather than a one-off special
-case for Adyen Account Updater.
+[`../../business-domain/subscriptions.md`](../../business-domain/subscriptions.md#card-account-updater-visa-vau--mastercard-abu--why-dunning-doesnt-need-to-change)),
+or Visa/Mastercard surcharge program registration (see
+[`../../business-domain/ledger-and-settlement.md`](../../business-domain/ledger-and-settlement.md#surcharge),
+`feature=SURCHARGE_PROGRAM_REGISTRATION`). Before this existed, that
+kind of state had nowhere to live except tribal knowledge (an email
+thread, a support ticket). `PSPProvider` already reserves
+`PAYPAL`/`CHASE` for PSPs with no adapter yet, so this is built as a
+general-purpose registry rather than a one-off special case for Adyen
+Account Updater.
 
 - **Roles**: `ADMIN`, `OPERATOR`
 - Composite key: `(pspProvider, feature)` — a single PSP can

@@ -108,6 +108,11 @@ export class PaymentMapper {
       paymentMethodType: entity.paymentMethodType as 'card' | 'wallet' | undefined,
       fraudSignalFlags: entity.fraudSignalFlags ?? undefined,
       durbinDebitCnpInScope: entity.durbinDebitCnpInScope ?? undefined,
+      surchargeAmount:
+        entity.surchargeAmountMinorUnits !== undefined && entity.surchargeAmountMinorUnits !== null
+          ? Money.fromMinorUnits(BigInt(entity.surchargeAmountMinorUnits), entity.currencyCode)
+          : undefined,
+      surchargeDisclosureAcknowledged: entity.surchargeDisclosureAcknowledged ?? undefined,
     });
   }
 
@@ -152,6 +157,8 @@ export class PaymentMapper {
     entity.paymentMethodType = aggregate.paymentMethodType;
     entity.fraudSignalFlags = aggregate.fraudSignalFlags;
     entity.durbinDebitCnpInScope = aggregate.durbinDebitCnpInScope;
+    entity.surchargeAmountMinorUnits = aggregate.surchargeAmount?.amountMinorUnits.toString();
+    entity.surchargeDisclosureAcknowledged = aggregate.surchargeDisclosureAcknowledged;
     entity.splits = aggregate.splits?.map((s) => ({
       merchantId: s.merchantId,
       amountMinorUnits: s.amount.amountMinorUnits.toString(),

@@ -37,6 +37,7 @@ export function buildCheckoutSagaInput(params: {
   } = params;
   const amount = Money.of(dto.amount, dto.currency);
   const splits = dto.splits?.map((s) => ({ merchantId: s.merchantId, amount: Money.of(s.amount, dto.currency) }));
+  const surchargeAmount = dto.surchargeAmount !== undefined ? Money.of(dto.surchargeAmount, dto.currency) : undefined;
 
   let binInfo: BinInfo | undefined;
   if (dto.binInfo) {
@@ -72,5 +73,7 @@ export function buildCheckoutSagaInput(params: {
     deviceFingerprintId: dto.deviceFingerprintId,
     deviceSignalMetadata: dto.deviceSignalMetadata,
     clientIp,
+    surchargeAmount,
+    surchargeDisclosureAcknowledged: dto.surchargeDisclosureAcknowledged,
   };
 }

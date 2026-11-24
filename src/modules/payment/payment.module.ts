@@ -119,6 +119,7 @@ import { EmailChargebackMonitoringNotificationAdapter } from './adapters/notific
 import { SlackChargebackMonitoringNotificationAdapter } from './adapters/notifications/slack-chargeback-monitoring-notification.adapter';
 import { WebhookChargebackMonitoringNotificationAdapter } from './adapters/notifications/webhook-chargeback-monitoring-notification.adapter';
 import { PspFeeScheduleService } from './application/services/psp-fee-schedule.service';
+import { SurchargeConfigService } from './application/services/surcharge-config.service';
 import { PspCostReconciliationService } from './application/services/psp-cost-reconciliation.service';
 import { ReservePolicyEscalationListener } from './application/services/reserve-policy-escalation.listener';
 import { DisputeNotificationDispatcherService } from './application/services/dispute-notification-dispatcher.service';
@@ -392,6 +393,7 @@ import { WebhookDeliveryAdminController } from './application/controllers/webhoo
     AmbiguousPaymentService,
     AmbiguousRiskMonitoringService,
     PspFeeScheduleService,
+    SurchargeConfigService,
     PspCostReconciliationService,
     ReservePolicyEscalationListener,
 

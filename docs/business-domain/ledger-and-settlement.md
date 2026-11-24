@@ -177,6 +177,102 @@ RBA's 2026-03 conclusions paper — is still an open policy question
 the one market of the three worth periodically re-checking rather than
 treating as closed.
 
+## Surcharge
+
+A consumer-facing card-fee add-on a merchant can attach to a charge
+(`ChargePaymentDto.surchargeAmount`), on top of the base `amount` —
+distinct from, and completely independent of, the platform's own
+`platformFeeBps`/`feeTiers` (see [`fee-model.md`](./fee-model.md)):
+surcharge is what a merchant passes through to its *consumer* to recover
+card-acceptance cost, platform fee is what this platform charges the
+*merchant* for its own service. The two are validated and booked through
+entirely separate paths — enabling surcharge required zero changes to
+`platformFeeBps`/`feeTiers` itself, confirmed with the business before
+any code was written (see the roadmap decision this traces back to).
+
+**Validation, before the PSP is ever called** (`domain/services/surcharge.ts`'s
+`validateSurcharge()`, invoked from `PaymentCheckoutSaga` right after
+`ChargeLedgerParamsResolverService.resolve()`, same "fail before money
+moves" posture as an invalid `splits` request) — three checks, in this
+order:
+
+1. **Disclosure attestation.** `ChargePaymentDto.surchargeDisclosureAcknowledged`
+   must be `true`. This backend has no checkout UI of its own to verify
+   Visa/Mastercard's disclosure-format requirements against — this field
+   only records that the caller attests disclosure happened, it is not a
+   validated fact.
+2. **Banned region.** `SurchargeConfigService`'s `SURCHARGE_BANNED_REGIONS`
+   env var (comma-separated), checked against `BinInfo.country` — the
+   card's issuing country, the same proxy this codebase already uses for
+   `durbinDebitCnpInScope`/`isEuropean()`. **Known, deliberate gap**: this
+   is country-level only. Some US states have their own surcharge
+   restrictions distinct from federal rules, but nothing in this data
+   model captures a transaction's billing state/province — enforcing that
+   would need a field this platform doesn't collect. Not an oversight;
+   recorded here so it isn't rediscovered as one.
+3. **Cap.** Must not exceed `SurchargeConfigService.getEffectiveCapBps()`
+   of the *base* amount — the conservative minimum across every PSP this
+   merchant is entitled to route to (`MerchantEntity.enabledPspProviders`),
+   not whichever PSP smart routing eventually picks. This has to be
+   resolved *before* `SmartRoutingStrategy` ever runs: a surcharge is
+   disclosed to the cardholder before this platform's internal PSP choice
+   is even made, so the cap it's checked against can't depend on that
+   choice — taking the minimum across every entitled PSP guarantees the
+   surcharge never exceeds whichever PSP's own cap actually applies once
+   routing resolves.
+
+   **Where the cap number itself comes from, and why it's a placeholder.**
+   The obvious candidate — `domain/services/interchange-qualification.ts`/
+   `interchange-rate-table.ts` — was considered and rejected: that table's
+   own docblock calls it "a deliberately simplified, **illustrative**
+   card-not-present interchange rate table...**not a live network rate
+   sheet**." Using fabricated numbers as the basis for a legally-required
+   cap would be a real compliance risk, not a detail to gloss over.
+   Instead, `SurchargeConfigService`'s `SURCHARGE_CAP_BPS_STRIPE`/
+   `SURCHARGE_CAP_BPS_ADYEN` env vars default to `PspFeeScheduleService`'s
+   own configured percentage (that service exists specifically to reflect
+   this deployment's real negotiated PSP rate) — but as an independent
+   config value, not the same one `PspFeeScheduleService` itself uses for
+   smart-routing's cost estimate, so a routing-estimate tweak can never
+   silently move a legal compliance cap or vice versa. Even so, the
+   number itself is **provisional**: `PspFeeScheduleService` represents a
+   PSP's full merchant discount rate (interchange + scheme fee + PSP
+   markup blended together), not pure interchange, and which cost basis
+   Visa/Mastercard's surcharge rule actually means is an open legal
+   question, not yet confirmed by counsel. The *mechanism* (reject
+   anything over the configured cap) is real and enforced now; only the
+   specific default number is pending legal confirmation before a
+   production launch.
+
+**Card network registration.** Visa/Mastercard typically require a
+merchant (or the facilitator acting on its behalf) to register/notify
+before enabling a surcharge program — a business/compliance action, not
+something this platform's code can complete on its own. Tracked the same
+way Account Updater/Durbin routing already are: `PspOperationalConfig`
+rows with `feature=SURCHARGE_PROGRAM_REGISTRATION` for `STRIPE`/`ADYEN`,
+seeded `NOT_REQUESTED`, updatable via `PATCH /admin/psp-operational-config/:pspProvider/:feature`.
+
+**Booking.** `LedgerOutboxEvent.createChargeEntries()`'s `surcharge`
+parameter inflates the `PSP_SETTLEMENT` debit by the surcharge amount
+(the real total debited from the cardholder's card is `amount +
+surcharge`), and books a *separate* `MERCHANT` credit for it — entirely
+outside the `platformFee`/`reserveHold`/`splits` flow the base amount
+goes through. A surcharge is cost pass-through, not sale revenue: it is
+never reduced by `platformFeeBps`, never withheld into a reserve, and
+never divided across marketplace split recipients — 100% of it reaches
+the charging merchant. Requires `captureMethod: "automatic"` — combined
+with `"manual"`, `PaymentController.charge()` rejects the request
+(`409 SURCHARGE_REQUIRES_AUTOMATIC_CAPTURE`) before the saga ever runs,
+same reasoning as the existing `splits` + manual-capture rejection:
+`PaymentLifecycleService.capture()`'s partial-capture semantics have no
+defined answer for "how much of the surcharge was captured."
+
+**Explicitly out of scope for now**: refund interaction with surcharge
+is not modeled — refunding a surcharged payment does not automatically
+refund any portion of the surcharge. This is a deliberate scope
+boundary for this pass, not an oversight; revisit if/when surcharge
+refund behavior needs to be defined.
+
 ## Reconciliation
 
 The mechanisms above (double-entry validation, the outbox pattern —

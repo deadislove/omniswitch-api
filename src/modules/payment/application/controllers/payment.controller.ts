@@ -206,6 +206,18 @@ export class PaymentController {
       });
     }
 
+    // Same reasoning as the splits check above — PaymentLifecycleService.capture()
+    // has no concept of surcharge, so a partial manual capture would leave
+    // no well-defined answer for "how much of the surcharge was captured."
+    // Reject up front rather than booking something ambiguous.
+    if (dto.surchargeAmount !== undefined && dto.captureMethod === 'manual') {
+      throw new ConflictException({
+        statusCode: 409,
+        error: 'A surcharge requires captureMethod "automatic" (the default) — a manual capture cannot carry a surcharge',
+        code: 'SURCHARGE_REQUIRES_AUTOMATIC_CAPTURE',
+      });
+    }
+
     // Presentment currency: what the customer's own statement will show,
     // if different from the currency actually charged/settled (`currency`
     // above — this never changes what's captured or how the merchant is
@@ -337,6 +349,7 @@ export class PaymentController {
       estimatedFee: result.estimatedFee
         ? { amount: result.estimatedFee.amount, currency: result.estimatedFee.currency.code }
         : undefined,
+      surchargeAmount: result.surchargeAmount?.amount,
       presentmentAmount: presentment?.amount,
       presentmentCurrency: presentment?.currency,
       createdAt: new Date().toISOString(),
@@ -480,6 +493,7 @@ export class PaymentController {
       scaExemptionIndicator: payment.scaExemptionIndicator ?? null,
       networkTokenized: payment.networkTokenized ?? null,
       paymentMethodType: payment.paymentMethodType ?? null,
+      surchargeAmount: payment.surchargeAmount?.amount,
       createdAt: payment.createdAt.toISOString(),
       updatedAt: payment.updatedAt.toISOString(),
     };

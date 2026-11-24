@@ -1,0 +1,44 @@
+config:
+  target: "http://localhost:3000"
+  phases:
+    - duration: 30
+      arrivalRate: 5
+      name: "Warm up"
+    - duration: 60
+      arrivalRate: 5
+      rampTo: 40
+      name: "Ramp up"
+    - duration: 120
+      arrivalRate: 40
+      name: "Sustained load"
+  processor: "./surcharge-processor.js"
+  http:
+    timeout: 10
+
+# Two charge scenarios at equal weight, in the same run, against the same
+# stack — isolates the surcharge validation path's own overhead
+# (validateSurcharge() + SurchargeConfigService lookups, both pure/in-memory,
+# no extra DB/network round trip) from run-to-run variance a separate run
+# per scenario would otherwise confound.
+scenarios:
+  - name: "Charge with surcharge"
+    weight: 45
+    flow:
+      - post:
+          url: "/api/v1/payments/charge"
+          name: "charge_with_surcharge"
+          beforeRequest: "signChargeWithSurcharge"
+
+  - name: "Charge without surcharge (baseline)"
+    weight: 45
+    flow:
+      - post:
+          url: "/api/v1/payments/charge"
+          name: "charge_without_surcharge"
+          beforeRequest: "signChargeWithoutSurcharge"
+
+  - name: "Health check"
+    weight: 10
+    flow:
+      - get:
+          url: "/health/ready"

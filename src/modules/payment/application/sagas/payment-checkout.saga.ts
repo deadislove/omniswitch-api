@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { randomUUID as uuidv4 } from 'crypto';
 import { PaymentRepositoryPort } from '../../ports/outbound/payment-repository.port';
@@ -32,6 +32,8 @@ import { FraudSignalResolverService } from '../services/fraud-signal-resolver.se
 import { AmlReviewMonitoringService } from '../services/aml-review-monitoring.service';
 import { isAmbiguousOutcomeError } from '../../adapters/psp/payment-processor.factory';
 import { traced } from '../../../../shared/utils/traced';
+import { validateSurcharge } from '../../domain/services/surcharge';
+import { SurchargeConfigService } from '../services/surcharge-config.service';
 
 export interface CheckoutSagaInput {
   paymentId: string;
@@ -107,6 +109,10 @@ export interface CheckoutSagaInput {
   clientIp?: string;
   /** Optional raw signal metadata the checkout script may also send, forwarded to `DeviceFingerprintPort.resolve()` for the self-hosted adapter's own consistency checks — see that adapter's own docblock. */
   deviceSignalMetadata?: Record<string, unknown>;
+  /** See `ChargePaymentDto.surchargeAmount`'s own docblock. Requires `captureMethod` "automatic" — `PaymentController.charge()` rejects the manual + surcharge combination before this saga ever runs. */
+  surchargeAmount?: Money;
+  /** See `ChargePaymentDto.surchargeDisclosureAcknowledged`'s own docblock. */
+  surchargeDisclosureAcknowledged?: boolean;
 }
 
 export interface CheckoutSagaResult {
@@ -119,6 +125,7 @@ export interface CheckoutSagaResult {
   requiresAction: boolean;
   usedFallback: boolean;
   estimatedFee?: Money;
+  surchargeAmount?: Money;
   /** Only set when status is FAILED or AMBIGUOUS — the PSP's own decline code, if it returned one (a routing failure that never reached a PSP has none), or PSP_TIMEOUT_AMBIGUOUS/PSP_ALL_FAILED for the saga's own aggregate codes. See SubscriptionService's decline-code-aware dunning for the one caller that reads this. */
   errorCode?: string;
 }
@@ -193,6 +200,7 @@ export class PaymentCheckoutSaga {
     private readonly amlReviewMonitoring: AmlReviewMonitoringService,
     private readonly scaExemptionTracker: ScaExemptionTrackerService,
     private readonly fraudSignalResolver: FraudSignalResolverService,
+    private readonly surchargeConfig: SurchargeConfigService,
   ) {}
 
   async execute(input: CheckoutSagaInput): Promise<CheckoutSagaResult> {
@@ -229,6 +237,8 @@ export class PaymentCheckoutSaga {
       binInfo: input.binInfo,
       delegationId: input.delegationId,
       initiatedBy: input.initiatedBy,
+      surchargeAmount: input.surchargeAmount,
+      surchargeDisclosureAcknowledged: input.surchargeDisclosureAcknowledged,
     });
 
     await this.paymentRepository.save(payment);
@@ -254,6 +264,37 @@ export class PaymentCheckoutSaga {
       this.logger.error(`[Saga] Charge ledger params invalid: ${msg}`);
       await this.compensate_markFailed(payment, msg, 'INVALID_CHARGE_PARAMS');
       throw paramsError;
+    }
+
+    // Surcharge validated here too — before the PSP is ever called, same
+    // "fail before money moves" posture as the invalid-splits check above.
+    // `getEffectiveCapBps` is deliberately resolved from
+    // `chargeLedgerParams.enabledPspProviders`, not from whichever PSP
+    // `AcquirerRoutingService` eventually picks in Step 3 below — the
+    // surcharge is disclosed to the cardholder before this platform's
+    // internal PSP choice is even made, so the cap it's checked against
+    // can't depend on that choice. See `SurchargeConfigService.getEffectiveCapBps()`'s
+    // own docblock for why the conservative (minimum) cap across every
+    // entitled PSP is the only cap that's safe to use this early.
+    if (input.surchargeAmount && !input.surchargeAmount.isZero()) {
+      const validation = validateSurcharge({
+        baseAmount: input.amount,
+        surchargeAmount: input.surchargeAmount,
+        disclosureAcknowledged: input.surchargeDisclosureAcknowledged === true,
+        region: input.binInfo?.country,
+        capBps: this.surchargeConfig.getEffectiveCapBps(chargeLedgerParams.enabledPspProviders),
+        bannedRegions: this.surchargeConfig.getBannedRegions(),
+      });
+      if (!validation.allowed) {
+        const msg = `Surcharge rejected: ${validation.rejectionCode} (requested ${input.surchargeAmount.toString()}, cap ${validation.capAmount.toString()})`;
+        this.logger.error(`[Saga] ${msg}`);
+        await this.compensate_markFailed(payment, msg, `SURCHARGE_${validation.rejectionCode}`);
+        throw new UnprocessableEntityException({
+          statusCode: 422,
+          error: msg,
+          code: `SURCHARGE_${validation.rejectionCode}`,
+        });
+      }
     }
 
     // Recorded on the payment intent now, regardless of how this charge
@@ -339,6 +380,14 @@ export class PaymentCheckoutSaga {
       payment.recordScaExemptionRequested(eligibility.exemption, eligibility.reason);
     }
 
+    // The actual amount debited from the cardholder's card — base amount
+    // plus surcharge, if any. Routing's own cost estimate and the PSP
+    // charge call both need this total, not `input.amount` alone;
+    // everything else (platformFee, reserve, splits, risk scoring above)
+    // stays keyed on `input.amount` — see `SurchargeConfigService`'s own
+    // docblock for why surcharge is deliberately independent of those.
+    const totalChargeAmount = input.surchargeAmount ? input.amount.add(input.surchargeAmount) : input.amount;
+
     // ─── Step 3: Smart PSP Routing ───────────────────────────────────────────
     let routingDecision: any;
     try {
@@ -346,7 +395,7 @@ export class PaymentCheckoutSaga {
         'saga.route',
         () =>
           this.acquirerRouting.selectOptimalAdapter({
-            amount: input.amount,
+            amount: totalChargeAmount,
             binInfo: input.binInfo,
             merchantId: input.merchantId,
             preferredProvider: input.preferredProvider,
@@ -381,7 +430,7 @@ export class PaymentCheckoutSaga {
         () =>
           this.acquirerRouting.executeWithSmartRouting(
             {
-              amount: input.amount,
+              amount: totalChargeAmount,
               binInfo: input.binInfo,
               merchantId: input.merchantId,
               preferredProvider: input.preferredProvider,
@@ -391,7 +440,7 @@ export class PaymentCheckoutSaga {
               adapter.charge({
                 paymentId: input.paymentId,
                 idempotencyKey: input.idempotencyKey,
-                amount: input.amount,
+                amount: totalChargeAmount,
                 currency: input.amount.currency.code,
                 merchantId: input.merchantId,
                 customerId: input.customerId,
@@ -405,7 +454,7 @@ export class PaymentCheckoutSaga {
                 scaExemptionRequested,
               }),
           ),
-        { 'payment.id': input.paymentId, 'payment.amount': input.amount.toString() },
+        { 'payment.id': input.paymentId, 'payment.amount': totalChargeAmount.toString() },
       );
 
       chargeResult = result;
@@ -511,6 +560,7 @@ export class PaymentCheckoutSaga {
         settlementConversion,
         reserveHold,
         splits,
+        surcharge: payment.surchargeAmount,
       });
 
       await this.dataSource.transaction(async (manager) => {
@@ -543,6 +593,7 @@ export class PaymentCheckoutSaga {
         requiresAction: false,
         usedFallback,
         estimatedFee: routingDecision.estimatedFee,
+        surchargeAmount: input.surchargeAmount,
       };
     }
 
@@ -602,6 +653,7 @@ export class PaymentCheckoutSaga {
         requiresAction: true,
         usedFallback,
         estimatedFee: routingDecision.estimatedFee,
+        surchargeAmount: input.surchargeAmount,
       };
     }
 

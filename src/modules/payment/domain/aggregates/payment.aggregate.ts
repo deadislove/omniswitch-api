@@ -167,6 +167,31 @@ export class PaymentAggregate {
      * scope without re-deriving it from `binInfo`'s raw JSONB blob.
      */
     private readonly _durbinDebitCnpInScope?: boolean,
+    /**
+     * Consumer-facing card-fee add-on, on top of `_amount` — set once at
+     * `create()` time, never amended afterward (unlike `_splits`/
+     * `_settlementConversion`, which can be re-resolved on a 3DS detour).
+     * Booking happens in `LedgerOutboxEvent.createChargeEntries()`'s
+     * `surcharge` param: inflates the `PSP_SETTLEMENT` debit, books as its
+     * own `MERCHANT` credit, entirely outside `_amount`'s
+     * fee/reserve/split flow. See `ChargePaymentDto.surchargeAmount`'s own
+     * docblock and `docs/business-domain/ledger-and-settlement.md`'s
+     * surcharge section — including why refund interaction with surcharge
+     * is out of scope, and why this is only ever set when `captureMethod`
+     * is `"automatic"` (`PaymentController.charge()` rejects the manual +
+     * surcharge combination up front, same posture as `splits`).
+     */
+    private readonly _surchargeAmount?: Money,
+    /**
+     * Whether the caller attested that Visa/Mastercard surcharge
+     * disclosure happened before this charge — this backend has no
+     * checkout UI of its own to verify disclosure content against, so
+     * this is a recorded attestation, not a validated fact. See
+     * `domain/services/surcharge.ts`'s `validateSurcharge()` for where
+     * this gates the charge (a surcharge with this unset or `false` is
+     * always rejected, regardless of amount).
+     */
+    private readonly _surchargeDisclosureAcknowledged?: boolean,
   ) {}
 
   // ─── Factory Methods ────────────────────────────────────────────────────────
@@ -180,6 +205,8 @@ export class PaymentAggregate {
     /** Real, indexed attribution columns — see PaymentEntity.delegationId's docblock for why this replaced the old free-form `metadata.metadata` bag. */
     delegationId?: string;
     initiatedBy?: PaymentInitiator;
+    surchargeAmount?: Money;
+    surchargeDisclosureAcknowledged?: boolean;
   }): PaymentAggregate {
     const payment = new PaymentAggregate(
       params.id,
@@ -219,6 +246,8 @@ export class PaymentAggregate {
       undefined, // paymentMethodType
       undefined, // fraudSignalFlags
       params.binInfo ? params.binInfo.country === 'US' && params.binInfo.cardType === CardType.DEBIT : undefined,
+      params.surchargeAmount,
+      params.surchargeDisclosureAcknowledged,
     );
 
     payment.addDomainEvent(
@@ -272,6 +301,8 @@ export class PaymentAggregate {
     paymentMethodType?: 'card' | 'wallet';
     fraudSignalFlags?: string[];
     durbinDebitCnpInScope?: boolean;
+    surchargeAmount?: Money;
+    surchargeDisclosureAcknowledged?: boolean;
   }): PaymentAggregate {
     return new PaymentAggregate(
       params.id,
@@ -311,6 +342,8 @@ export class PaymentAggregate {
       params.paymentMethodType,
       params.fraudSignalFlags,
       params.durbinDebitCnpInScope,
+      params.surchargeAmount,
+      params.surchargeDisclosureAcknowledged,
     );
   }
 
@@ -870,6 +903,12 @@ export class PaymentAggregate {
   /** Visibility/audit marker only — see the constructor param's own docblock. Never read by any routing decision. */
   get durbinDebitCnpInScope(): boolean | undefined {
     return this._durbinDebitCnpInScope;
+  }
+  get surchargeAmount(): Money | undefined {
+    return this._surchargeAmount;
+  }
+  get surchargeDisclosureAcknowledged(): boolean | undefined {
+    return this._surchargeDisclosureAcknowledged;
   }
   get avsResult(): AvsResult | undefined {
     return this._avsResult;

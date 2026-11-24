@@ -37,7 +37,8 @@
     "job:create-partitions": "ts-node -r tsconfig-paths/register src/jobs/create-partitions-job.ts",
     "load-test:charge": "artillery run scripts/load-test/artillery-config.yml",
     "load-test:read": "artillery run scripts/load-test/artillery-read-capacity.yml",
-    "load-test:bnpl": "artillery run scripts/load-test/artillery-bnpl.yml"
+    "load-test:bnpl": "artillery run scripts/load-test/artillery-bnpl.yml",
+    "load-test:surcharge": "artillery run scripts/load-test/artillery-surcharge.yml"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",

@@ -42,6 +42,8 @@ for the full internal flow.
 | `splits` | array | no | `[{ merchantId, amount }]` — marketplace splits, see [`marketplace.md`](./marketplace.md). Requires `captureMethod: 'automatic'`. |
 | `deviceFingerprintId` | string | no | Opaque device-fingerprint ID computed by the checkout page's own script (never raw browser signal data) — feeds the velocity/device-consistency checks folded into `riskScore` below. See [`risk-and-reserves.md`](./risk-and-reserves.md#per-charge-fraud-signal-scoring). |
 | `deviceSignalMetadata` | object | no | Optional raw signal metadata (e.g. `navigator.webdriver`, user agent) the checkout page may send alongside `deviceFingerprintId`, used only by the self-hosted device-consistency adapter — ignored otherwise. |
+| `surchargeAmount` | number | no | Consumer-facing card-fee add-on, on top of `amount`, same currency. Requires `surchargeDisclosureAcknowledged: true` and `captureMethod: 'automatic'` — rejected otherwise. Validated against a per-PSP cap and a banned-region list before the PSP is ever called — see [`ledger-and-settlement.md`'s Surcharge section](../../business-domain/ledger-and-settlement.md#surcharge). |
+| `surchargeDisclosureAcknowledged` | boolean | no* | Attestation that surcharge disclosure was shown to the cardholder — this API has no checkout UI to verify disclosure content against, so this only records the caller's attestation. Required (`true`) whenever `surchargeAmount` is set. |
 
 \* At least one of `paymentMethodId`/`cardToken` is expected in practice
 (routing/PSP calls need something to charge against).
@@ -59,6 +61,7 @@ for the full internal flow.
   "riskScore": 25,
   "usedFallback": false,
   "estimatedFee": { "amount": 2.9, "currency": "USD" },
+  "surchargeAmount": null,
   "presentmentAmount": null,
   "presentmentCurrency": null,
   "createdAt": "2026-01-01T00:00:00.000Z"
@@ -93,11 +96,17 @@ approve/deny flow that resolves it.
 
 **Errors**: `400` missing `Idempotency-Key`; `403` an `AGENT`'s
 delegation has been revoked; `409` `splits` combined with
-`captureMethod: 'manual'`;
+`captureMethod: 'manual'`, or `surchargeAmount` combined with
+`captureMethod: 'manual'` (`SURCHARGE_REQUIRES_AUTOMATIC_CAPTURE`);
 `422` a raw-card-number-shaped reference, request validation failure,
 an invalid split recipient, `preferredProvider` names a PSP outside
 the merchant's PSP entitlement (`PREFERRED_PROVIDER_NOT_ENTITLED` —
 see [`merchants-and-auth.md`](./merchants-and-auth.md#patch-adminmerchantsidpsp-entitlement)),
+a surcharge with no disclosure attestation
+(`SURCHARGE_DISCLOSURE_NOT_ACKNOWLEDGED`), in a banned region
+(`SURCHARGE_BANNED_REGION`), or exceeding the effective cap
+(`SURCHARGE_EXCEEDS_CAP` — see
+[`ledger-and-settlement.md`'s Surcharge section](../../business-domain/ledger-and-settlement.md#surcharge)),
 or (`AGENT` only) a spend-policy violation
 (`DELEGATION_PER_TRANSACTION_LIMIT_EXCEEDED`,
 `DELEGATION_MONTHLY_LIMIT_EXCEEDED`, `DELEGATION_CATEGORY_NOT_ALLOWED`,
@@ -118,7 +127,9 @@ useful for a frontend polling a 3DS challenge's resolution.
 
 Full payment detail, including refund/capture history, and the exact
 `metadata`/`statementDescriptor` sent at charge time (echoed back
-rather than re-derived) — see `PaymentDetailResponseDto`.
+rather than re-derived) — see `PaymentDetailResponseDto`. `surchargeAmount`
+is included if the charge carried one — see
+[`ledger-and-settlement.md`'s Surcharge section](../../business-domain/ledger-and-settlement.md#surcharge).
 
 - **Roles**: `MERCHANT`, `ADMIN`, `READONLY`
 - **Errors**: `403` belongs to a different merchant; `404` not found.
