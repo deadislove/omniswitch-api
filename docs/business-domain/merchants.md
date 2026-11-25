@@ -291,6 +291,91 @@ Ambiguous-risk monitoring is the deliberate exception — it's silent by
 design (see [`risk-and-fraud.md`](./risk-and-fraud.md#ambiguous-risk-monitoring-psp-reliability-signal)),
 a choice rather than an oversight.
 
+## Merchant directory: list, detail, pagination
+
+`GET /admin/merchants` existed from the start as a single, unfiltered,
+unbounded listing — every merchant, every call, no limit. That was fine
+at onboarding-era merchant counts; it stopped being fine once this
+project's own e2e history alone had accumulated thousands of merchant
+rows (confirmed, not assumed — see
+`docs/technical/tests/load-testing.md` Finding #9, including a real
+`pg-pool` connection-timeout failure under concurrent load against the
+unbounded path, not just a slower response).
+
+**The fix had to be additive, not a silent default change.** The
+obvious fix — default to a filtered, paginated page — would have broken
+every existing caller (14 e2e spec files, 24 call sites, counted
+directly) that
+calls `GET /admin/merchants` with zero params and expects literally
+everything back, no limit. So the endpoint branches: **zero params**
+keeps the exact original behavior (unbounded, `createdAt` descending);
+**any param** (`merchantId`/`accountType`/`kycStatus`/`isActive`/
+`afterId`/`limit`) switches to the new filtered, keyset-paginated path.
+Existing callers are unaffected; new callers (or the zero-param path's
+future callers, once migrated) get the fix.
+
+**The pagination cursor is `merchantId`, not the internal `id`.** This
+system already had five keyset-paginated query methods
+(`MerchantService.findActiveAutoManagedBatch()` and four siblings,
+each backing a different scheduled sweep), all cursoring on the
+internal UUID primary key `id`. That works for them because they
+operate on `MerchantEntity[]` directly inside a server-side loop — the
+loop always has `.id` on hand to pass into the next query. It does
+*not* work for an HTTP-facing list a client pages through one request
+at a time: `MerchantSummaryDto` (what every merchant-admin response
+actually returns) never exposes the internal `id` at all, only the
+business-facing `merchantId` — a client would have no field to read
+back as the next page's `afterId`. `merchantId` is equally valid as a
+cursor (`merchant.entity.ts`'s `@Index(['merchantId'], { unique: true })`
+— unique and indexed, same as `id`), so the new admin-list method
+cursors on that instead.
+
+**The five existing sweep methods were refactored too, not left as
+five copies next to a sixth.** All five had the exact same three lines
+(`andWhere cursor > :after`, `orderBy cursor ASC`, `take(limit)`)
+duplicated with only the cursor column and the preceding filter
+differing — never previously extracted. Adding a sixth copy for the
+new admin list, rather than finally extracting the shared shape (now
+parameterized over which column is the cursor), would have left the
+codebase with one shared helper used once and five near-identical
+copies still sitting next to it. Since this touches query logic shared
+by `RiskTieringService`/`ChargebackMonitoringService`/
+`SanctionsScreeningSweepService`/`MerchantStatementService`/
+`TaxForm1099KService`'s own scheduled sweeps, their full existing e2e
+coverage was re-run after the refactor, not just the new endpoint's own
+tests.
+
+**`GET /admin/merchants/:merchantId` deliberately does not reuse
+`findByMerchantId()`.** That existing method hardcodes
+`isActive: true` — fine for its real callers (request-time guards that
+should never consider a terminated merchant), wrong for an admin detail
+lookup, where looking up a *terminated* merchant's record is exactly
+the point. It reuses `getOrThrow()` instead — the same lookup already
+behind 10+ existing admin mutation endpoints (`updateFeeRate`,
+`terminateForCause`, ...), which never filtered on `isActive` and
+already throws the established `MERCHANT_NOT_FOUND` 404.
+
+**`isActive` filtering on the list defaults to `true`, overridable —
+no extra permission check needed.** `MerchantAdminController` is
+`@Roles(UserRole.ADMIN)` only at the class level already (no
+`OPERATOR`, unlike several other admin controllers in this codebase) —
+restricting the `isActive` override to ADMIN falls out of the existing
+route-level role guard for free.
+
+**Operational notes** (`operationalNotes`/`operationalNotesUpdatedBy`/
+`operationalNotesUpdatedAt`, set via
+`PATCH :merchantId/operational-notes`) fill a gap discovered while
+building the above: this system had no field anywhere for the
+genuinely-needed-but-not-business-logic context an operator
+accumulates about a merchant relationship — who the account contact
+is, what special terms were negotiated, past known issues. Deliberately
+one free-form text field, not separate structured categories (contact/
+terms/incident) — same "minimize scope now, add structure later only if
+a concrete need shows up" posture as the legal-hold field in
+`../compliance/data-retention.md`. The "who/when" audit pair follows
+the same naming convention as the existing `sanctionsReviewedBy`/
+`sanctionsReviewedAt` — not a new style introduced for this.
+
 ## Credentials and sessions (cross-reference only)
 
 API key rotation, HMAC key rotation, MFA enforcement for `ADMIN`-role

@@ -1,5 +1,5 @@
-import { Controller, Get, Post, Patch, Body, Param, Req, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
+import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { MerchantService } from './merchant.service';
 import {
   CreateMerchantDto,
@@ -20,6 +20,7 @@ import {
   UpdateRiskTierAutoDto,
   UpdatePspEntitlementDto,
   UpdateSanctionsReviewDto,
+  UpdateOperationalNotesDto,
   UpdateSanctionsNotificationChannelDto,
   SubmitKycDto,
   SubmitKybDto,
@@ -111,6 +112,9 @@ export function toSummary(merchant: MerchantEntity): MerchantSummaryDto {
     matchTerminatedAt: merchant.matchTerminatedAt?.toISOString() ?? null,
     matchReportedAt: merchant.matchReportedAt?.toISOString() ?? null,
     matchReportId: merchant.matchReportId ?? null,
+    operationalNotes: merchant.operationalNotes ?? null,
+    operationalNotesUpdatedBy: merchant.operationalNotesUpdatedBy ?? null,
+    operationalNotesUpdatedAt: merchant.operationalNotesUpdatedAt?.toISOString() ?? null,
     createdAt: merchant.createdAt.toISOString(),
     updatedAt: merchant.updatedAt.toISOString(),
   };
@@ -132,10 +136,66 @@ export class MerchantAdminController {
 
   @Get()
   @ApiOperation({ summary: 'List merchants (no secrets)' })
+  @ApiQuery({ name: 'merchantId', required: false, description: 'Exact match' })
+  @ApiQuery({ name: 'accountType', required: false, enum: ['PLATFORM', 'CONNECTED'] })
+  @ApiQuery({ name: 'kycStatus', required: false, enum: ['NOT_STARTED', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED'] })
+  @ApiQuery({
+    name: 'isActive',
+    required: false,
+    description:
+      'Defaults to true once any other filter/pagination param is set — pass "false" to include terminated merchants. Has no effect when called with no params at all (see below).',
+  })
+  @ApiQuery({ name: 'afterId', required: false, description: 'Keyset cursor — pass the last merchantId from the previous page' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
   @ApiResponse({ status: 200, type: [MerchantSummaryDto] })
-  async list(): Promise<MerchantSummaryDto[]> {
-    const merchants = await this.merchantService.list();
+  async list(
+    @Query('merchantId') merchantId?: string,
+    @Query('accountType') accountType?: 'PLATFORM' | 'CONNECTED',
+    @Query('kycStatus') kycStatus?: string,
+    @Query('isActive') isActiveParam?: string,
+    @Query('afterId') afterId?: string,
+    @Query('limit') limit?: string,
+  ): Promise<MerchantSummaryDto[]> {
+    // Called with zero filter/pagination params: keep the exact legacy
+    // behavior (every merchant, unbounded, newest first) rather than
+    // silently defaulting to a filtered/paginated page — this endpoint
+    // predates filtering, and every existing caller (20+ e2e spec files,
+    // presumably a real admin UI too) that just calls this with no
+    // params at all is relying on getting literally everything back.
+    // Defaulting to e.g. isActive=true + limit=50 here would silently
+    // truncate/filter those callers' results — a real regression, not
+    // the "pure extension" this feature is meant to be. Anyone who wants
+    // filtering/pagination now opts in by passing at least one of these
+    // params; see `MerchantService.findForAdminList()`'s own docblock.
+    const noFilterOrPaginationRequested =
+      merchantId === undefined &&
+      accountType === undefined &&
+      kycStatus === undefined &&
+      isActiveParam === undefined &&
+      afterId === undefined &&
+      limit === undefined;
+    if (noFilterOrPaginationRequested) {
+      const merchants = await this.merchantService.list();
+      return merchants.map(toSummary);
+    }
+
+    const parsedLimit = Math.min(Number(limit) || 50, 200);
+    const isActive = isActiveParam === undefined ? true : isActiveParam === 'true';
+    const merchants = await this.merchantService.findForAdminList(
+      { merchantId, accountType, kycStatus, isActive },
+      afterId,
+      parsedLimit,
+    );
     return merchants.map(toSummary);
+  }
+
+  @Get(':merchantId')
+  @ApiOperation({ summary: 'Get a single merchant by merchantId (no secrets) — finds a terminated merchant too' })
+  @ApiResponse({ status: 200, type: MerchantSummaryDto })
+  @ApiResponse({ status: 404, description: 'No merchant with this merchantId' })
+  async getOne(@Param('merchantId') merchantId: string): Promise<MerchantSummaryDto> {
+    const merchant = await this.merchantService.getOrThrow(merchantId);
+    return toSummary(merchant);
   }
 
   @Post()
@@ -536,6 +596,22 @@ export class MerchantAdminController {
       dto.reason,
       req.user.merchantId,
     );
+    return toSummary(merchant);
+  }
+
+  @Patch(':merchantId/operational-notes')
+  @ApiOperation({
+    summary:
+      'Set free-form operator notes (account contact, special terms, known issues) — replaces the previous value entirely, not appended',
+  })
+  @ApiResponse({ status: 200, type: MerchantSummaryDto })
+  @ApiResponse({ status: 404, description: 'Merchant not found' })
+  async updateOperationalNotes(
+    @Param('merchantId') merchantId: string,
+    @Body() dto: UpdateOperationalNotesDto,
+    @Req() req: any,
+  ): Promise<MerchantSummaryDto> {
+    const merchant = await this.merchantService.updateOperationalNotes(merchantId, dto.notes, req.user.merchantId);
     return toSummary(merchant);
   }
 

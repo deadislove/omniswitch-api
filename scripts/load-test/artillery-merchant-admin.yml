@@ -1,0 +1,43 @@
+config:
+  target: "http://localhost:3000"
+  phases:
+    - duration: 20
+      arrivalRate: 5
+      name: "Warm up"
+    - duration: 40
+      arrivalRate: 10
+      name: "Sustained load"
+  processor: "./merchant-admin-processor.js"
+  http:
+    timeout: 15
+
+# Three comparison points against the same ~9700-row dev DB (accumulated
+# across many sessions' e2e runs — a far more realistic merchant count
+# than a freshly seeded test DB): the legacy unbounded list (the exact
+# performance problem this feature exists to fix), the new paginated
+# list, and the new single-merchant detail lookup.
+scenarios:
+  - name: "Legacy unbounded list (no params)"
+    weight: 20
+    flow:
+      - get:
+          url: "/api/v1/admin/merchants"
+          name: "list_legacy_unbounded"
+          beforeRequest: "addAuthHeader"
+
+  - name: "New paginated list (limit=50)"
+    weight: 40
+    flow:
+      - get:
+          url: "/api/v1/admin/merchants?limit=50"
+          name: "list_paginated_limit50"
+          beforeRequest: "addAuthHeader"
+
+  - name: "New single-merchant detail lookup"
+    weight: 40
+    flow:
+      - function: "setProbeMerchantId"
+      - get:
+          url: "/api/v1/admin/merchants/{{ probeMerchantId }}"
+          name: "get_detail_by_id"
+          beforeRequest: "addAuthHeader"

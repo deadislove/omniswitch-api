@@ -38,7 +38,8 @@
     "load-test:charge": "artillery run scripts/load-test/artillery-config.yml",
     "load-test:read": "artillery run scripts/load-test/artillery-read-capacity.yml",
     "load-test:bnpl": "artillery run scripts/load-test/artillery-bnpl.yml",
-    "load-test:surcharge": "artillery run scripts/load-test/artillery-surcharge.yml"
+    "load-test:surcharge": "artillery run scripts/load-test/artillery-surcharge.yml",
+    "load-test:merchant-admin": "artillery run scripts/load-test/artillery-merchant-admin.yml"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",

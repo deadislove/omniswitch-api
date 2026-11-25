@@ -1,7 +1,7 @@
 import { Injectable, Logger, ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, SelectQueryBuilder, ObjectLiteral } from 'typeorm';
 import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { MerchantEntity } from './merchant.entity';
@@ -134,6 +134,35 @@ export class MerchantService {
   }
 
   /**
+   * Applies the keyset-pagination shape every batch method below shares
+   * (`cursorColumn > :after`, ordered ascending on that same column,
+   * `take(limit)`) to an already-filtered query builder — extracted once
+   * all five call sites below turned out to be the exact same three lines
+   * with only the cursor column and the preceding `.where()`/`.andWhere()`
+   * filters differing. `cursorColumn` is deliberately a parameter rather
+   * than hardcoded to `id`: `findForAdminList()` below cursors on
+   * `merchantId` instead (an HTTP-facing admin list can't hand a caller
+   * the internal UUID `id` to pass back as the next page's cursor —
+   * `MerchantSummaryDto` never exposes it, unlike the five sweep methods
+   * below, which operate on `MerchantEntity[]` directly and always had
+   * `.id` on hand) — both columns are unique and indexed
+   * (`merchant.entity.ts`'s `@Index(['merchantId'], { unique: true })`),
+   * so either is a stable cursor.
+   */
+  private applyKeysetPagination<T extends ObjectLiteral>(
+    qb: SelectQueryBuilder<T>,
+    alias: string,
+    cursorColumn: string,
+    after: string | undefined,
+    limit: number,
+  ): SelectQueryBuilder<T> {
+    return qb
+      .andWhere(after ? `${alias}.${cursorColumn} > :after` : '1=1', after ? { after } : {})
+      .orderBy(`${alias}.${cursorColumn}`, 'ASC')
+      .take(limit);
+  }
+
+  /**
    * Keyset-paginated (not offset-based — a large sweep spanning many
    * batches shouldn't re-scan skipped rows, and offset pagination's cost
    * grows with the offset itself) page of active, auto-managed merchants,
@@ -151,14 +180,11 @@ export class MerchantService {
   async findActiveAutoManagedBatch(afterId: string | undefined, limit: number): Promise<MerchantEntity[]> {
     const queryRunner = this.dataSource.createQueryRunner('master');
     try {
-      return await queryRunner.manager
+      const qb = queryRunner.manager
         .createQueryBuilder(MerchantEntity, 'm')
         .where('m.isActive = :isActive', { isActive: true })
-        .andWhere('m.riskTierAutoManaged = :autoManaged', { autoManaged: true })
-        .andWhere(afterId ? 'm.id > :afterId' : '1=1', afterId ? { afterId } : {})
-        .orderBy('m.id', 'ASC')
-        .take(limit)
-        .getMany();
+        .andWhere('m.riskTierAutoManaged = :autoManaged', { autoManaged: true });
+      return await this.applyKeysetPagination(qb, 'm', 'id', afterId, limit).getMany();
     } finally {
       await queryRunner.release();
     }
@@ -171,14 +197,11 @@ export class MerchantService {
   ): Promise<MerchantEntity[]> {
     const queryRunner = this.dataSource.createQueryRunner('master');
     try {
-      return await queryRunner.manager
+      const qb = queryRunner.manager
         .createQueryBuilder(MerchantEntity, 'm')
         .where('m.isActive = :isActive', { isActive: true })
-        .andWhere('m.chargebackMonitoringAutoManaged = :autoManaged', { autoManaged: true })
-        .andWhere(afterId ? 'm.id > :afterId' : '1=1', afterId ? { afterId } : {})
-        .orderBy('m.id', 'ASC')
-        .take(limit)
-        .getMany();
+        .andWhere('m.chargebackMonitoringAutoManaged = :autoManaged', { autoManaged: true });
+      return await this.applyKeysetPagination(qb, 'm', 'id', afterId, limit).getMany();
     } finally {
       await queryRunner.release();
     }
@@ -195,14 +218,11 @@ export class MerchantService {
   async findActiveNotHitBatch(afterId: string | undefined, limit: number): Promise<MerchantEntity[]> {
     const queryRunner = this.dataSource.createQueryRunner('master');
     try {
-      return await queryRunner.manager
+      const qb = queryRunner.manager
         .createQueryBuilder(MerchantEntity, 'm')
         .where('m.isActive = :isActive', { isActive: true })
-        .andWhere('m.sanctionsScreeningStatus != :hit', { hit: 'HIT' })
-        .andWhere(afterId ? 'm.id > :afterId' : '1=1', afterId ? { afterId } : {})
-        .orderBy('m.id', 'ASC')
-        .take(limit)
-        .getMany();
+        .andWhere('m.sanctionsScreeningStatus != :hit', { hit: 'HIT' });
+      return await this.applyKeysetPagination(qb, 'm', 'id', afterId, limit).getMany();
     } finally {
       await queryRunner.release();
     }
@@ -220,13 +240,10 @@ export class MerchantService {
   async findActiveBatch(afterId: string | undefined, limit: number): Promise<MerchantEntity[]> {
     const queryRunner = this.dataSource.createQueryRunner('master');
     try {
-      return await queryRunner.manager
+      const qb = queryRunner.manager
         .createQueryBuilder(MerchantEntity, 'm')
-        .where('m.isActive = :isActive', { isActive: true })
-        .andWhere(afterId ? 'm.id > :afterId' : '1=1', afterId ? { afterId } : {})
-        .orderBy('m.id', 'ASC')
-        .take(limit)
-        .getMany();
+        .where('m.isActive = :isActive', { isActive: true });
+      return await this.applyKeysetPagination(qb, 'm', 'id', afterId, limit).getMany();
     } finally {
       await queryRunner.release();
     }
@@ -247,14 +264,59 @@ export class MerchantService {
   ): Promise<MerchantEntity[]> {
     const queryRunner = this.dataSource.createQueryRunner('master');
     try {
-      return await queryRunner.manager
+      const qb = queryRunner.manager
         .createQueryBuilder(MerchantEntity, 'm')
         .where('m.isActive = :isActive', { isActive: true })
-        .andWhere('m.country = :country', { country })
-        .andWhere(afterId ? 'm.id > :afterId' : '1=1', afterId ? { afterId } : {})
-        .orderBy('m.id', 'ASC')
-        .take(limit)
-        .getMany();
+        .andWhere('m.country = :country', { country });
+      return await this.applyKeysetPagination(qb, 'm', 'id', afterId, limit).getMany();
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
+  /**
+   * Keyset-paginated, filterable page of merchants for
+   * `GET /admin/merchants` — same `applyKeysetPagination()` shape as the
+   * five sweep batch methods above, but cursoring on `merchantId` instead
+   * of `id` (see `applyKeysetPagination()`'s own docblock for why: this
+   * is the first of these methods whose result crosses an HTTP boundary,
+   * and `MerchantSummaryDto` never exposes the internal `id` a caller
+   * would need to hand back as the next page's cursor).
+   *
+   * `isActive` defaults to `true` when omitted — same "don't clutter a
+   * routine listing with terminated merchants" posture `list()` never
+   * had an option for — but is a real, overridable filter here
+   * (`GET /admin/merchants/:merchantId` below already finds a terminated
+   * merchant by exact id regardless; this is the bulk-listing
+   * equivalent). This whole controller is `@Roles(UserRole.ADMIN)` only
+   * — no separate per-field permission check is needed to keep this
+   * override admin-only, the route itself already is.
+   */
+  async findForAdminList(
+    filters: {
+      merchantId?: string;
+      accountType?: 'PLATFORM' | 'CONNECTED';
+      kycStatus?: string;
+      isActive?: boolean;
+    },
+    afterId: string | undefined,
+    limit: number,
+  ): Promise<MerchantEntity[]> {
+    const queryRunner = this.dataSource.createQueryRunner('master');
+    try {
+      let qb = queryRunner.manager.createQueryBuilder(MerchantEntity, 'm');
+      const isActive = filters.isActive ?? true;
+      qb = qb.where('m.isActive = :isActive', { isActive });
+      if (filters.merchantId) {
+        qb = qb.andWhere('m.merchantId = :merchantId', { merchantId: filters.merchantId });
+      }
+      if (filters.accountType) {
+        qb = qb.andWhere('m.accountType = :accountType', { accountType: filters.accountType });
+      }
+      if (filters.kycStatus) {
+        qb = qb.andWhere('m.kycStatus = :kycStatus', { kycStatus: filters.kycStatus });
+      }
+      return await this.applyKeysetPagination(qb, 'm', 'merchantId', afterId, limit).getMany();
     } finally {
       await queryRunner.release();
     }
@@ -1167,6 +1229,15 @@ export class MerchantService {
     return merchant;
   }
 
+  async updateOperationalNotes(merchantId: string, notes: string, updatedBy: string): Promise<MerchantEntity> {
+    const merchant = await this.getOrThrow(merchantId);
+    merchant.operationalNotes = notes;
+    merchant.operationalNotesUpdatedBy = updatedBy;
+    merchant.operationalNotesUpdatedAt = new Date();
+    await this.merchantRepo.save(merchant);
+    return merchant;
+  }
+
   async updateSanctionsNotificationChannel(
     merchantId: string,
     channel: 'EMAIL' | 'SLACK' | 'WEBHOOK',
@@ -1286,7 +1357,18 @@ export class MerchantService {
     this.logger.warn(`All active sessions revoked for merchant ${merchantId}`);
   }
 
-  private async getOrThrow(merchantId: string): Promise<MerchantEntity> {
+  /**
+   * Also the lookup behind `GET /admin/merchants/:merchantId` (made
+   * public for that) — deliberately **not** `findByMerchantId()`, which
+   * hardcodes `isActive: true` and would wrongly 404 a terminated
+   * merchant an operator is specifically trying to look up. Every other
+   * admin mutation endpoint (updateFeeRate, terminateForCause, ...)
+   * already needs exactly this "find regardless of active status, or
+   * throw MERCHANT_NOT_FOUND" behavior for the same reason — a
+   * terminated merchant's fee rate is still a valid thing to look up
+   * even though it can no longer charge.
+   */
+  async getOrThrow(merchantId: string): Promise<MerchantEntity> {
     // Same master-read reasoning as verifyCredentials() above — this is
     // the shared lookup behind 10+ admin mutation endpoints
     // (updateFeeRate, updateSettlementCurrency, setActive, ...), any of

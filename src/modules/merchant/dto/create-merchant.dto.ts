@@ -546,6 +546,17 @@ export class UpdateSanctionsReviewDto {
   reason: string;
 }
 
+export class UpdateOperationalNotesDto {
+  @ApiProperty({
+    example: 'Primary contact: Jane Doe (jane@acme.com). Negotiated a 60-day payout hold exception in Q3 2026.',
+    description:
+      'Free-form — who the account contact is, special terms negotiated, past known issues/escalations. Replaces the previous value entirely (not appended).',
+  })
+  @IsString()
+  @MaxLength(5000)
+  notes: string;
+}
+
 export class UpdateSanctionsNotificationChannelDto {
   @ApiProperty({
     example: 'WEBHOOK',
@@ -999,6 +1010,19 @@ export class MerchantSummaryDto {
 
   @ApiPropertyOptional({ example: null, nullable: true })
   matchReportId?: string | null;
+
+  @ApiPropertyOptional({
+    example: null,
+    nullable: true,
+    description: 'Free-form operator notes — see PATCH :merchantId/operational-notes.',
+  })
+  operationalNotes?: string | null;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  operationalNotesUpdatedBy?: string | null;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  operationalNotesUpdatedAt?: string | null;
 
   @ApiProperty()
   createdAt: string;

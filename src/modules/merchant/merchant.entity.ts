@@ -689,6 +689,26 @@ export class MerchantEntity {
   @Column({ name: 'match_report_id', type: 'varchar', nullable: true })
   matchReportId?: string | null;
 
+  /**
+   * Free-form business context an operator needs but has nowhere else
+   * to put — who the account contact is, special terms negotiated, past
+   * known issues/escalations. Deliberately **not** structured (no
+   * separate "contact"/"terms"/"incident" fields) — same "minimize
+   * scope now, add real categories later if a concrete need shows up"
+   * posture as `docs/compliance/data-retention.md`'s legal-hold field.
+   * Set via `PATCH /admin/merchants/:merchantId/operational-notes`.
+   * "who/when" audit pair named the same way as `sanctionsReviewedBy`/
+   * `sanctionsReviewedAt` above — not a new naming convention.
+   */
+  @Column({ name: 'operational_notes', type: 'text', nullable: true })
+  operationalNotes?: string | null;
+
+  @Column({ name: 'operational_notes_updated_by', type: 'varchar', nullable: true })
+  operationalNotesUpdatedBy?: string | null;
+
+  @Column({ name: 'operational_notes_updated_at', type: 'timestamp', nullable: true })
+  operationalNotesUpdatedAt?: Date | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

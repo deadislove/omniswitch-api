@@ -863,6 +863,64 @@ round-trips already contribute under the "Sustained load" phase. No
 measurable cost from the surcharge path, and no correctness regression
 (booking/validation logic) under concurrent load either.
 
+## Finding #9: the old unbounded `GET /admin/merchants` is a real scalability and stability liability — pagination fixes both
+
+Added alongside `GET /admin/merchants/:merchantId` and
+`GET /admin/merchants`'s new filters/keyset pagination (see
+`docs/business-domain/merchants.md`'s "Merchant directory" section) —
+this endpoint had no params, no filtering, and no limit at all before:
+every call returned literally every merchant row, unbounded. This
+measures the actual cost of that, and whether the new paginated path
+fixes it, against the real dev DB's ~9,700 accumulated merchant rows
+(~1,600 of them `CONNECTED`) — a far more realistic row count than a
+freshly seeded test DB, built up from this project's own e2e history.
+
+**Method**: `scripts/load-test/artillery-merchant-admin.yml` +
+`merchant-admin-processor.js`, same Docker Compose `api` container
+(production Dockerfile target) as Findings #1–2/#8. Three scenarios in
+one run: the legacy unbounded list (no params), the new paginated list
+(`limit=50`), and the new single-merchant detail lookup by id.
+
+**First run, right after a fresh container start**: 223 of 500 virtual
+users failed (`vusers.failed`), including real `500`s and
+`ERR_SOCKET_TIMEOUT`s — not only on the unbounded-list scenario itself.
+The API logs showed the actual cause: `Connection terminated due to
+connection timeout` from `pg-pool`. The unbounded query holds its
+checked-out connection for as long as the ~9,700-row scan + JSON
+serialization takes; under concurrent load, enough requests queue up
+waiting for a free connection from the pool (`DB_POOL_MAX`) that some
+time out — and because the pool is a shared resource, this starved
+*other* endpoints' requests too (the paginated-list and detail-lookup
+scenarios both show real `500`s/timeouts in this run, not just the
+unbounded one). This is a genuine, concurrency-triggered resource
+exhaustion risk, not a one-off fluke — it reproduced on the very first
+concurrent run against a cold container.
+
+**Second run, same config, warm container** (OS page cache / Postgres
+shared buffers already warm from the first run's scans): 0 failures,
+500/500 requests succeeded. With failures out of the way, the real
+latency comparison:
+
+| Scenario | Count | Mean | p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| Legacy unbounded list (no params) | 106 | 695.8ms | 584.2ms | 1353.1ms | 1525.7ms |
+| New paginated list (`limit=50`) | 186 | 241.7ms | 179.5ms | 757.6ms | 1153.1ms |
+| New single-merchant detail lookup | 208 | 241.4ms | 186.8ms | 713.5ms | 1130.2ms |
+
+The new paginated list is **~3.2x faster at the median** than the
+legacy unbounded call (179.5ms vs. 584.2ms) at this row count, and the
+new detail lookup is in the same fast range. Both findings point the
+same direction: the unbounded endpoint wasn't just slower, it was a
+real concurrent-load failure mode (connection-pool exhaustion bleeding
+into unrelated requests) that pagination removes for any caller that
+adopts it — confirming the original motivation for this feature was a
+real, not theoretical, problem. `GET /admin/merchants` with zero params
+is kept for backward compatibility (see
+`docs/business-domain/merchants.md`'s "Merchant directory" section) and
+still
+carries this exact risk — migrating existing callers to pass `limit`
+is the actual fix, not just the new path existing.
+
 ## What this doesn't cover
 
 - **The charge path's own ceiling is still unmeasured** — Finding #1

@@ -97,7 +97,62 @@ Everything below requires `ADMIN`.
 
 ### `GET /admin/merchants`
 
-List every merchant (secrets never included).
+List merchants (secrets never included).
+
+**Called with zero query params**: unchanged legacy behavior — every
+merchant, unbounded, newest (`createdAt`) first. Kept exactly as-is on
+purpose: 14 existing e2e spec files (24 call sites, counted directly) —
+presumably a real admin UI too — rely on getting literally everything
+back with no params, and this endpoint predates filtering/pagination
+entirely. See
+[`../../business-domain/merchants.md`'s "Merchant directory" section](../../business-domain/merchants.md#merchant-directory-list-detail-pagination)
+for why defaulting this path to a filtered/paginated page would have
+been a real regression, not a pure extension — and why the unbounded
+form is also a genuine scalability/stability liability at this
+project's own accumulated merchant count (confirmed, not theorized —
+see `docs/technical/tests/load-testing.md` Finding #9).
+
+**Called with at least one of the params below**: switches to the new
+filtered, keyset-paginated path.
+
+| Query param | Notes |
+|---|---|
+| `merchantId` | Exact match |
+| `accountType` | `PLATFORM` or `CONNECTED` |
+| `kycStatus` | `NOT_STARTED` / `PENDING_REVIEW` / `VERIFIED` / `REJECTED` |
+| `isActive` | Defaults to `true` once any other param here is set — pass `false` to include terminated merchants. Has no effect on the zero-param legacy path above. |
+| `afterId` | Keyset cursor — pass the last `merchantId` from the previous page (not the internal `id` — `MerchantSummaryDto` never exposes that) |
+| `limit` | Default 50, max 200 |
+
+### `GET /admin/merchants/:merchantId`
+
+Single merchant lookup (secrets never included) — finds a terminated
+(`isActive: false`) merchant too, unlike most of the mutation endpoints
+below that gate on an active merchant existing to begin with; this is a
+pure lookup.
+
+- **Errors**: `404` `MERCHANT_NOT_FOUND`.
+
+### `PATCH /admin/merchants/:merchantId/operational-notes`
+
+Free-form operator notes — account contact, special terms negotiated,
+past known issues/escalations. Deliberately unstructured (one text
+field, not separate "contact"/"terms"/"incident" fields) — see
+[`../../business-domain/merchants.md`'s "Merchant directory" section](../../business-domain/merchants.md#merchant-directory-list-detail-pagination).
+Replaces the previous value entirely — this is a `PATCH` in the sense
+of "update this one field," not an append.
+
+**Body**: `{ notes: string }` (required, max 5000 chars).
+
+**Response `200`**: full merchant summary — `operationalNotes`/
+`operationalNotesUpdatedBy`/`operationalNotesUpdatedAt` (`updatedBy` is
+derived from the caller's own `merchantId`, not accepted in the body —
+same convention as `PATCH .../sanctions-review`). These three fields
+also appear on both `GET /admin/merchants` and the detail endpoint
+above — same DTO, same ADMIN-only trust boundary as every other field
+on it.
+
+- **Errors**: `404` `MERCHANT_NOT_FOUND`.
 
 ### `POST /admin/merchants`
 
