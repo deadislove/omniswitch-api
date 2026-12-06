@@ -11,6 +11,16 @@ decisions rather than documenting the mechanisms themselves.
 
 ## What's here
 
+- [`external-counsel-memo-surcharging-and-marketplace-facilitator.md`](./external-counsel-memo-surcharging-and-marketplace-facilitator.md) —
+  a ready-to-send briefing for outside counsel / local advisors on two
+  open legal questions before enabling card surcharging in the US,
+  Canada, Singapore, and Australia: surcharge compliance per market,
+  and whether this platform could be functionally classified as a
+  "marketplace facilitator" for sales-tax purposes despite not applying
+  for that status. Contains preliminary public-source research (not
+  legal advice) to narrow the questions, and a section of operating
+  facts that **must be verified by the product team before sending** —
+  see the file's own leading comment.
 - [`data-retention.md`](./data-retention.md) — this project's AML
   (anti-money-laundering) record-keeping approach: what gets kept, for
   how long, what "archived" vs "deleted" actually means here, how the
