@@ -49,8 +49,8 @@ export class FraudSignalResolverService {
     // already uses. Only the three fiveMin/oneHour/twentyFourHour numbers
     // per dimension are overridable (the weights/factor stay at their
     // documented defaults) — these three are the ones a real deployment's
-    // actual traffic volume would need to recalibrate, not the relative
-    // weighting between dimensions.
+    // actual traffic volume would need to recalibrate, independent of the
+    // relative weighting between dimensions.
     this.thresholds = {
       ...DEFAULT_FRAUD_SIGNAL_THRESHOLDS,
       deviceVelocityThresholds: this.readWindowOverrides(

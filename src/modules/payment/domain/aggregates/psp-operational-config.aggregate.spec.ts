@@ -62,7 +62,7 @@ describe('PspOperationalConfig', () => {
   });
 
   describe('update()', () => {
-    it('is a free-form edit, not a state machine — any status can follow any other status', () => {
+    it('is a free-form edit rather than a state machine — any status can follow any other status', () => {
       const config = PspOperationalConfig.create({
         pspProvider: 'ADYEN',
         feature: 'ACCOUNT_UPDATER_REAL_TIME',

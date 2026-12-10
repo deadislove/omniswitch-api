@@ -48,14 +48,14 @@ NEEDS_RESPONSE ──────► UNDER_REVIEW ──────► WON
   network — this platform doesn't have a further say *unless* the issuer
   declines the defense and the dispute is ADYEN-routed (see below).
 - **`PRE_ARBITRATION`** / **`ARBITRATION`** — **ADYEN-routed disputes
-  only.** Confirmed against each PSP's official API docs, not assumed:
+  only.** Confirmed against each PSP's official API docs rather than assumed:
   Stripe's Dispute object `status` enum
   (`warning_needs_response`/`warning_under_review`/`warning_closed`/
   `needs_response`/`under_review`/`appeal_needs_response`/
   `appeal_under_review`/`won`/`lost`/`prevented`) has no equivalent
   stage at all — a Stripe-routed dispute can never reach either state,
   enforced in `Dispute.openPreArbitration()` by checking `pspProvider`
-  directly, not left as a documentation-only expectation. Adyen's
+  directly, rather than left as a documentation-only expectation. Adyen's
   Dispute Management API does expose this as a real, actionable stage:
   the issuer declining the defense opens `PRE_ARBITRATION`
   (`PREARBITRATION_OPEN`), and this platform (or an operator, or Adyen on
@@ -204,14 +204,14 @@ normalized taxonomy (confirmed against Stripe's official docs:
 `fraudulent`/`duplicate`/`product_not_received`/etc. — the exact same
 values `AUTO_CONTESTABLE_REASONS` above already keys off), while Adyen's
 `chargebackReasonCode` exposes the **raw network code** (e.g. Visa's
-`10.4`) — two genuinely different abstraction levels, not two dialects
+`10.4`) — two genuinely different abstraction levels rather than two dialects
 of the same thing. `categorizeDisputeReason(pspProvider, reason)` maps
 either shape onto the same four-way category.
 
 | Below the auto-accept threshold | Category | Decision | Why |
 |---|---|---|---|
 | Yes | any | `ACCEPT` | Same economic reasoning as the base auto-decision policy — not worth an arbitration filing fee either. |
-| No | `FRAUD` | `MANUAL_REVIEW` | **Never** auto-declines (escalates) a fraud claim — the issuer already rejected the first defense to reach pre-arbitration at all, and a fraud claim rarely gets stronger on a second look. Committing to an arbitration fee needs a human's judgment here, not a template. |
+| No | `FRAUD` | `MANUAL_REVIEW` | **Never** auto-declines (escalates) a fraud claim — the issuer already rejected the first defense to reach pre-arbitration at all, and a fraud claim rarely gets stronger on a second look. Committing to an arbitration fee needs a human's judgment here rather than a template. |
 | No | `PROCESSING_ERROR` / `CONSUMER_DISPUTE` | `DECLINE` (escalate) | The same categories the base representment policy already treats as template-winnable — worth the filing fee to push to a binding ruling. |
 | No | `AUTHORIZATION` / `UNKNOWN` | `MANUAL_REVIEW` | No strong enough signal either way. |
 

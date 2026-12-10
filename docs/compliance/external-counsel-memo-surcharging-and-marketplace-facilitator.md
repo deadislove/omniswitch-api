@@ -9,13 +9,13 @@ counsel needs.
 Before sending, the business/product team must confirm or correct
 Section 3 ("Our Current Operating Model") — it is drafted from the
 payment architecture (Stripe Connect / Adyen for Platforms sub-merchant
-relationships) as engineering understands it, not verified against
+relationships) as engineering understands it, and has not been verified against
 actual merchant agreements or real checkout/receipt/support experience.
 If any of those six facts are wrong, counsel's analysis could be wrong
 too — check this section carefully first.
 
 Everything in Section 4 ("What We Believe We Know So Far") is
-preliminary research from public sources, not legal advice, and is
+preliminary research from public sources rather than legal advice, and is
 explicitly flagged as such in the memo itself — no changes needed there
 unless the business wants to add/remove a jurisdiction.
 -->
@@ -75,7 +75,7 @@ and should be verified internally before you rely on it:**
 1. **At checkout**, the end consumer sees the merchant's own name and
    branding as the party they are paying — not our company's name.
 2. **Receipts/invoices** issued to the end consumer are issued in the
-   merchant's name, not ours.
+   merchant's name rather than ours.
 3. **Refunds and disputes** are processed under the merchant's own
    identity with the card networks and the consumer, even though our
    platform's systems may execute the underlying technical steps.
@@ -97,7 +97,7 @@ several jurisdictions' rules turn specifically on these facts.
 
 ---
 
-## 4. What We Believe We Know So Far (preliminary, not legal advice — please confirm or correct)
+## 4. What We Believe We Know So Far (preliminary research rather than legal advice — please confirm or correct)
 
 ### 4.1 Card Surcharging
 
@@ -163,7 +163,7 @@ several jurisdictions' rules turn specifically on these facts.
   timing. **Given today's date, we need your help confirming the
   current, actual status of surcharging in Australia as a priority
   item** — ideally by checking directly with a major Australian
-  acquiring bank's current merchant guidance, not just the regulatory
+  acquiring bank's current merchant guidance, beyond just the regulatory
   consultation papers.
 
 ### 4.2 Marketplace Facilitator Sales-Tax Status

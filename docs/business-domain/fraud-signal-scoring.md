@@ -42,7 +42,7 @@ function `evaluateFraudSignals()`:
    **Deliberately not a commercial vendor integration**: the underlying
    checks (`navigator.webdriver`, a `HeadlessChrome` user agent, zero
    `hardwareConcurrency`, empty plugins+languages together) are public,
-   long-published automation tells, not something this platform needs to
+   long-published automation tells that this platform doesn't need to
    license. The honest trade-off accepted here: public techniques are
    also publicly evadable; what a commercial vendor actually sells
    beyond the same underlying signals is continuous upkeep against new
@@ -53,8 +53,8 @@ function `evaluateFraudSignals()`:
    (a measured false-negative/miss rate) justifies the ongoing cost —
    an operator can also force that switch manually at any time rather
    than waiting on the automatic threshold. `DeviceFingerprintPort`'s
-   abstraction exists specifically so that switch is an adapter swap,
-   not a redesign — though the port's output contract has to stay rich
+   abstraction exists specifically so that switch is an adapter swap
+   rather than a redesign — though the port's output contract has to stay rich
    enough (score + flags + metadata) to absorb whatever a future vendor
    adapter returns, and switching does reset per-device history (the
    new adapter computes fingerprint IDs differently), both worth
@@ -78,16 +78,16 @@ blended number, the same "don't lose the ability to ask *why*" posture
 `pspRiskSignal` itself exists for, just applied differently given the
 different timing constraint.
 
-**Known gap, not yet closed**: a "same card" velocity dimension is
+**Known gap, still open**: a "same card" velocity dimension is
 conspicuously absent above. Checked before writing this: nothing in
 `src/` captures a stable per-card identifier today — `BinInfo` only
 carries the 6-8 digit BIN range, shared by every card a given issuing
 bank/product tier has issued, far too coarse for "has this *specific*
 card been seen before." Stripe's `card.fingerprint`/Adyen's equivalent
 field would supply one, but neither PSP adapter currently stores it.
-Closing this means a PSP-adapter change, not a `FraudSignalResolverService`
-change — tracked as an open item in the roadmap doc above, not silently
-dropped.
+Closing this means a PSP-adapter change rather than a `FraudSignalResolverService`
+change — tracked as an open item in the roadmap doc above rather than
+dropped silently.
 
 **Rule-based, calibrated against synthetic data — not yet against real
 traffic.** See
@@ -97,14 +97,14 @@ population including the exact failure mode that caused a real e2e
 regression (many distinct legitimate devices sharing one IP) found
 that the originally-assumed-safe score threshold of 30 still misflags
 5.4% of that scenario, and only a threshold of 40 drove it to 0% on
-that population — a real, measured finding, not a plausibility
+that population — a real, measured finding rather than a plausibility
 argument. It also found a structural limitation independent of any
 threshold: a deliberately slow/low-volume ("stealthy") card-testing
 pattern evades velocity-based detection entirely, capping recall around
-67-68% — a known limitation of this signal type, not something a
-different threshold fixes. All thresholds are env-configurable
+67-68% — a known limitation of this signal type that no threshold
+tuning fixes. All thresholds are env-configurable
 (`FRAUD_DEVICE_VELOCITY_*`/`FRAUD_IP_VELOCITY_*`/
 `FRAUD_MERCHANT_VELOCITY_*`), same idiom as `RISK_TIER_HIGH_THRESHOLD`.
 What's still open: real traffic to calibrate against instead of a
-synthetic stand-in — the calibration script is structured so that's a
-data swap, not a rewrite, once it exists.
+synthetic stand-in — the calibration script is structured so swapping
+it in is a simple data change once it exists, rather than a rewrite.

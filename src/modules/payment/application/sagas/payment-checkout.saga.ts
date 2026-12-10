@@ -269,8 +269,8 @@ export class PaymentCheckoutSaga {
     // Surcharge validated here too — before the PSP is ever called, same
     // "fail before money moves" posture as the invalid-splits check above.
     // `getEffectiveCapBps` is deliberately resolved from
-    // `chargeLedgerParams.enabledPspProviders`, not from whichever PSP
-    // `AcquirerRoutingService` eventually picks in Step 3 below — the
+    // `chargeLedgerParams.enabledPspProviders`, independent of whichever
+    // PSP `AcquirerRoutingService` eventually picks in Step 3 below — the
     // surcharge is disclosed to the cardholder before this platform's
     // internal PSP choice is even made, so the cap it's checked against
     // can't depend on that choice. See `SurchargeConfigService.getEffectiveCapBps()`'s

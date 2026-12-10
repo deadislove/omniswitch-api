@@ -229,7 +229,7 @@ describe('PaymentCheckoutSaga', () => {
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
     });
 
-    it('should write the ledger outbox entry atomically with the SUCCEEDED transition, not at intent creation', async () => {
+    it('should write the ledger outbox entry atomically with the SUCCEEDED transition rather than at intent creation', async () => {
       const input = createSagaInput();
 
       acquirerRouting.selectOptimalAdapter.mockResolvedValue({
@@ -406,7 +406,7 @@ describe('PaymentCheckoutSaga', () => {
     // test would fail if that short-circuit ever came back: it asserts the
     // PSP was actually invoked and that the resulting pspTransactionId is
     // the real one the (mocked) PSP returned, as opposed to a fabricated one.
-    it('should call the PSP and use its REQUIRES_ACTION response for a high-risk European card, not a pre-emptive redirect', async () => {
+    it('should call the PSP and use its REQUIRES_ACTION response for a high-risk European card, rather than a pre-emptive redirect', async () => {
       const input = createSagaInput({
         amount: Money.of(15000, 'EUR'), // High value: crosses the >10,000 major-unit tier in calculateRiskScore()
         binInfo: createEuropeanBinInfo(),

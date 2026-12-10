@@ -275,5 +275,5 @@ region scope:
   deletions that don't push to `main`) — a real, live, verified
   mechanism, unlike everything else in this document. It protects
   against losing the GitHub repository itself (account lockout,
-  GitHub-side outage), not against losing the running infrastructure
+  GitHub-side outage), rather than against losing the running infrastructure
   this document covers — the two are independent failure domains.

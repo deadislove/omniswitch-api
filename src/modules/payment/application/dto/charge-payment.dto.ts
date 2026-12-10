@@ -146,7 +146,7 @@ export class ChargePaymentDto {
   @ApiPropertyOptional({
     example: 'fp_9f8a7b6c',
     description:
-      'Opaque device fingerprint ID computed by the checkout page (never raw browser signal data) — see DeviceFingerprintPort. Used for velocity/device-risk scoring, not for anything else.',
+      'Opaque device fingerprint ID computed by the checkout page (never raw browser signal data) — see DeviceFingerprintPort. Used only for velocity/device-risk scoring.',
   })
   @IsOptional()
   @IsString()
@@ -440,11 +440,11 @@ export class PaymentDetailResponseDto {
     enum: ['card', 'wallet'],
     nullable: true,
     description:
-      "Whether this authorization came from a wallet (Apple Pay/Google Pay) rather than a typed-in card, read from the PSP's own response. Null only when there was no card charge to read it from at all (e.g. a REQUIRES_ACTION response) — unlike networkTokenized, not gated behind a per-PSP opt-in.",
+      "Whether this authorization came from a wallet (Apple Pay/Google Pay) rather than a typed-in card, read from the PSP's own response. Null only when there was no card charge to read it from at all (e.g. a REQUIRES_ACTION response) — unlike networkTokenized, this is always on, with no per-PSP opt-in gate.",
   })
   paymentMethodType?: 'card' | 'wallet' | null;
 
-  @ApiPropertyOptional({ example: 2.99, description: 'The surcharge collected on this charge, if any — see ChargePaymentDto.surchargeAmount. Passed through to the merchant, not subject to platformFeeBps/feeTiers.' })
+  @ApiPropertyOptional({ example: 2.99, description: 'The surcharge collected on this charge, if any — see ChargePaymentDto.surchargeAmount. Passed through to the merchant, exempt from platformFeeBps/feeTiers.' })
   surchargeAmount?: number;
 
   @ApiProperty()

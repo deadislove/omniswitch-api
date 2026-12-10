@@ -124,7 +124,7 @@ semantics as `:id/evidence` above.
 entries, and at least one `matchedCriteria` entry must be type
 `ACCOUNT_ID` or `DEVICE_FINGERPRINT` (not just an order-level
 coincidence like a shared IP alone) — this is Visa's actual CE3.0
-eligibility bar, not an arbitrary validation rule. `type` is one of
+eligibility bar rather than an arbitrary validation rule. `type` is one of
 `ACCOUNT_ID`/`DEVICE_FINGERPRINT`/`IP`/`SHIPPING_ADDRESS`/`EMAIL`/`PHONE`.
 
 - **Response `200`**: `DisputeSummaryDto`, now `UNDER_REVIEW`,

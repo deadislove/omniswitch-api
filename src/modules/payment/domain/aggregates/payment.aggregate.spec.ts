@@ -42,7 +42,7 @@ describe('PaymentAggregate.declineCategory', () => {
     expect(payment.declineCategory).toBe('RETRYABLE');
   });
 
-  it('classifies against the provider that actually produced the failure, not whichever provider first attempted the charge', () => {
+  it('classifies against the provider that actually produced the failure, independent of whichever provider first attempted the charge', () => {
     const payment = PaymentAggregate.reconstitute({
       id: 'pay_decline_fallback',
       amount: Money.of(20, 'USD'),
@@ -79,7 +79,8 @@ describe('PaymentAggregate.declineCategory', () => {
  * durbinDebitCnpInScope is a visibility/audit marker only — see the
  * aggregate's own docblock on the field. It must never drive a routing
  * decision; this suite only proves the derivation itself (US + DEBIT at
- * creation time) is correct, not that anything downstream reacts to it.
+ * creation time) is correct — whether anything downstream reacts to it
+ * is out of scope here.
  */
 describe('PaymentAggregate.durbinDebitCnpInScope', () => {
   const buildBinInfo = (country: string, cardType: CardType) =>

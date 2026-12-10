@@ -355,7 +355,7 @@ export class WebhookProcessingService {
    * billing off this payment method — more than one subscription can
    * legitimately share the same stored card. `fingerprintChanged` (via
    * Stripe's own `previous_attributes.card.fingerprint`, only present
-   * when the card number itself changed, not just its expiry) feeds the
+   * when the card number itself changed, beyond just its expiry) feeds the
    * "same card" gap documented on fraud-signal-scoring.ts, rather than
    * being invented here.
    */

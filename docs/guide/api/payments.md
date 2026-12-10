@@ -80,10 +80,10 @@ resolved).
 `riskScore` now also folds in velocity (same device/IP/merchant seen
 too often in a short window) and device-consistency signals when
 `deviceFingerprintId` is supplied — recorded for visibility, same as
-before, not something that blocks or re-routes the charge itself. Which
+before — it informs rather than blocks or re-routes the charge itself. Which
 specific rule fired (e.g. `DEVICE_VELOCITY_FIVEMIN_HIGH`) is persisted
 but not yet surfaced on this response — currently only queryable
-directly, not through a documented endpoint. See
+directly, with no documented endpoint for it yet. See
 [`risk-and-reserves.md`](./risk-and-reserves.md#per-charge-fraud-signal-scoring)
 for the full signal design.
 

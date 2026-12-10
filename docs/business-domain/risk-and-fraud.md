@@ -394,7 +394,7 @@ warrant its own file: see
   is left as an operator's own judgment call rather than automated.
   They stay genuinely independent signals today.
 - **Charge-time fraud scoring is rule-based velocity/device-consistency
-  checks, not an ML model.** `PaymentAggregate.calculateRiskScore()` is
+  checks rather than an ML model.** `PaymentAggregate.calculateRiskScore()` is
   an amount/card-origin heuristic, plus (for an agent-initiated charge
   only) two agent-context signals — see
   [`future-directions.md`](./future-directions.md#agentic-payments) —
@@ -404,8 +404,8 @@ warrant its own file: see
   [`payment-lifecycle.md`](./payment-lifecycle.md) for what the score
   actually does today (recorded for visibility/audit). Risk-tiering and
   ambiguous-risk monitoring still don't feed into it, and it doesn't
-  feed into them — three genuinely separate mechanisms, not one
-  disguised as several. **The PSP's own risk signal (Stripe Radar's
+  feed into them — three genuinely separate mechanisms, none of them
+  one disguised as several. **The PSP's own risk signal (Stripe Radar's
   outcome, Adyen's fraudResult) is captured** — `PaymentEntity.pspRiskSignal`
   — but deliberately stored *alongside* the blended score rather than
   folded into it, for a different reason than you might expect given
@@ -418,5 +418,5 @@ warrant its own file: see
   as cross-merchant *device*-fingerprint-ring detection beyond the raw
   velocity count, and the same card-testing/BIN-attack-style network
   analysis real-world processors run, neither of which this system
-  attempts: these remain genuine structural gaps, not closed by the
-  velocity/device-consistency work above.
+  attempts: these remain genuine structural gaps that the
+  velocity/device-consistency work above leaves open.

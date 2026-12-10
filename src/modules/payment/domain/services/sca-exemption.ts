@@ -33,7 +33,8 @@ const LOW_VALUE_THRESHOLD_MAJOR_UNITS = 30;
  * low-value exemptions without a fresh challenge, but only up to 5
  * consecutive exemptions (or a cumulative €100 since the last real
  * authentication, whichever comes first — this only models the
- * consecutive-count half of that rule, not the cumulative-amount half).
+ * consecutive-count half of that rule — the cumulative-amount half is
+ * out of scope here).
  * `ScaExemptionTrackerService` is what actually tracks this count per
  * payment method.
  */

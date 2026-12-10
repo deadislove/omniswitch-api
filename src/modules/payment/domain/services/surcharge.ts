@@ -18,7 +18,7 @@ export interface SurchargeValidationResult {
  *
  * Three checks, evaluated in a fixed order so the rejection reason a
  * caller sees is always the most fundamental one that actually blocks the
- * charge, not whichever happened to be coded first:
+ * charge, independent of whichever happened to be coded first:
  * 1. Disclosure — a surcharge with no attested disclosure is never
  *    allowed, regardless of how small it is or where the card is from.
  *    This is the one surcharge-specific attestation this backend can

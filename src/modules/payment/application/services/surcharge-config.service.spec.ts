@@ -30,7 +30,7 @@ describe('SurchargeConfigService', () => {
     expect(service.getCapBps('ADYEN')).toBe(30);
   });
 
-  it('getEffectiveCapBps returns the minimum across every entitled provider, not the maximum', () => {
+  it('getEffectiveCapBps returns the minimum across every entitled provider, never the maximum', () => {
     const service = new SurchargeConfigService(makeConfigService(), makeFeeSchedule(2.9, 0.3));
     expect(service.getEffectiveCapBps(['STRIPE', 'ADYEN'])).toBe(30);
   });

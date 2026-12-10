@@ -7,7 +7,7 @@ merchant's* next charge attempt should get a stricter rate limit,
 based on where that merchant's own recent traffic has actually been
 landing.
 
-## Why a separate mechanism, not just the circuit breaker
+## Why a separate mechanism, beyond just the circuit breaker
 
 The circuit breaker's `OPEN`/`HALF_OPEN`/`CLOSED` state is shared
 platform-wide — correct for deciding whether a given PSP is eligible
@@ -33,7 +33,7 @@ fallback.
 
 Built on the same TTL-refresh-on-write Redis pattern
 `RedisCircuitBreakerService` already uses for its own counters — a new
-tracking mechanism, not a new storage pattern:
+tracking mechanism, rather than a new storage pattern:
 
 - **`ROUTING_HISTORY_WINDOW_SECONDS = 60`** — matches
   `CHARGE_RATE_LIMIT_TTL`'s own 60-second default (`CHARGE_RATE_LIMIT_TTL`,
@@ -73,7 +73,7 @@ from `CHARGE_RATE_LIMIT_MAX` (env-configurable, default **100/min**) to
 `DEGRADED_MERCHANT_CHARGE_RATE_LIMIT_MAX` (env-configurable, default
 **20/min**) — deliberately well under normal-conditions throughput,
 since the point is to slow this specific merchant's hammering of a
-struggling PSP, not to match what they'd normally be allowed.
+struggling PSP, rather than to match what they'd normally be allowed.
 
 ## Relationship to the circuit breaker, restated
 

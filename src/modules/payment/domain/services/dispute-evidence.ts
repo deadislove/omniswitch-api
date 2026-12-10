@@ -5,7 +5,7 @@
  * assemble automatically, since it's answerable from this platform's own
  * transaction history rather than needing anything from the merchant.
  * `DisputeEntity.evidence` (free text) stays as the fallback path for every
- * other reason code; this is additive, not a replacement — see
+ * other reason code; this is additive rather than a replacement — see
  * `Dispute.submitStructuredEvidence()`'s own docblock.
  *
  * Eligibility criteria below (2026-11-11, cross-checked against multiple
@@ -33,7 +33,7 @@ export type MatchCriterionType = 'ACCOUNT_ID' | 'DEVICE_FINGERPRINT' | 'IP' | 'S
 
 export interface MatchedCriterion {
   type: MatchCriterionType;
-  /** The actual matching value (e.g. the device fingerprint ID itself) — kept for audit, not re-validated by this function (the caller already matched it against transaction history before constructing this). */
+  /** The actual matching value (e.g. the device fingerprint ID itself) — kept for audit; this function doesn't re-validate it (the caller already matched it against transaction history before constructing this). */
   value: string;
 }
 
@@ -62,7 +62,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export interface CompellingEvidence3Result {
   eligible: boolean;
-  /** Empty when eligible — populated with every failed check when not, not just the first one, so an operator fixing the evidence package sees the whole list in one pass rather than fixing one issue and failing on the next. */
+  /** Empty when eligible — populated with every failed check when not, beyond just the first one, so an operator fixing the evidence package sees the whole list in one pass rather than fixing one issue and failing on the next. */
   reasons: string[];
 }
 

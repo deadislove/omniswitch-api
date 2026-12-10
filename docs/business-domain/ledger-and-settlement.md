@@ -108,7 +108,7 @@ that's silently hanging (not erroring, just never responding) wouldn't
 trip the breaker until it actually started throwing, which could take
 up to 2.5 minutes at 5 required failures.
 
-**Multi-MID routing: the next layer down, not modeled.** Everything
+**Multi-MID routing: the next layer down, left unmodeled.** Everything
 above picks a PSP (Stripe vs. Adyen). A large merchant, or a PSP acting
 as a PayFac for many sub-merchants, often holds multiple Merchant IDs
 (MIDs) with that *same* underlying acquirer — spreading volume across
@@ -129,7 +129,7 @@ second routing decision with no real data behind it to make it feel
 like more than an arbitrary `switch` statement.
 
 **US debit card network routing (Durbin Amendment / Regulation II): a
-PSP-level capability, not another local routing layer.** Unlike
+PSP-level capability rather than another local routing layer.** Unlike
 Multi-MID routing above, this *was* initially assumed to need a new
 layer inside `SmartRoutingStrategy` — confirmed, against the Fed's own
 [Regulation II page](https://www.federalreserve.gov/paymentsystems/regii-about.htm)
@@ -167,8 +167,8 @@ the Payment Card Industry (voluntary, FCAC-monitored) does not address
 card-not-present routing at all — only co-badge branding parity and a
 merchant's card-acceptance choice; no mandate applicable to a
 card-not-present platform was found. **Singapore** — no MAS requirement
-analogous to least-cost routing was found for NETS debit; this is an
-absence of evidence, not confirmed non-existence. **Australia**'s RBA
+analogous to least-cost routing was found for NETS debit; that's an
+absence of evidence rather than confirmed non-existence. **Australia**'s RBA
 least-cost routing policy is *not* legally mandatory (the RBA's own
 language is "expected to offer and promote," not "required"), covers
 both card-present and card-not-present transactions, and — per the
@@ -213,7 +213,7 @@ order:
 3. **Cap.** Must not exceed `SurchargeConfigService.getEffectiveCapBps()`
    of the *base* amount — the conservative minimum across every PSP this
    merchant is entitled to route to (`MerchantEntity.enabledPspProviders`),
-   not whichever PSP smart routing eventually picks. This has to be
+   independent of whichever PSP smart routing eventually picks. This has to be
    resolved *before* `SmartRoutingStrategy` ever runs: a surcharge is
    disclosed to the cardholder before this platform's internal PSP choice
    is even made, so the cap it's checked against can't depend on that
@@ -227,27 +227,27 @@ order:
    own docblock calls it "a deliberately simplified, **illustrative**
    card-not-present interchange rate table...**not a live network rate
    sheet**." Using fabricated numbers as the basis for a legally-required
-   cap would be a real compliance risk, not a detail to gloss over.
+   cap would be a real compliance risk rather than a detail to gloss over.
    Instead, `SurchargeConfigService`'s `SURCHARGE_CAP_BPS_STRIPE`/
    `SURCHARGE_CAP_BPS_ADYEN` env vars default to `PspFeeScheduleService`'s
    own configured percentage (that service exists specifically to reflect
    this deployment's real negotiated PSP rate) — but as an independent
-   config value, not the same one `PspFeeScheduleService` itself uses for
+   config value, separate from the one `PspFeeScheduleService` itself uses for
    smart-routing's cost estimate, so a routing-estimate tweak can never
    silently move a legal compliance cap or vice versa. Even so, the
    number itself is **provisional**: `PspFeeScheduleService` represents a
    PSP's full merchant discount rate (interchange + scheme fee + PSP
-   markup blended together), not pure interchange, and which cost basis
+   markup blended together) rather than pure interchange, and which cost basis
    Visa/Mastercard's surcharge rule actually means is an open legal
-   question, not yet confirmed by counsel. The *mechanism* (reject
+   question that counsel hasn't yet confirmed. The *mechanism* (reject
    anything over the configured cap) is real and enforced now; only the
    specific default number is pending legal confirmation before a
    production launch.
 
 **Card network registration.** Visa/Mastercard typically require a
 merchant (or the facilitator acting on its behalf) to register/notify
-before enabling a surcharge program — a business/compliance action, not
-something this platform's code can complete on its own. Tracked the same
+before enabling a surcharge program — a business/compliance action that
+this platform's code can't complete on its own. Tracked the same
 way Account Updater/Durbin routing already are: `PspOperationalConfig`
 rows with `feature=SURCHARGE_PROGRAM_REGISTRATION` for `STRIPE`/`ADYEN`,
 seeded `NOT_REQUESTED`, updatable via `PATCH /admin/psp-operational-config/:pspProvider/:feature`.
@@ -257,7 +257,7 @@ parameter inflates the `PSP_SETTLEMENT` debit by the surcharge amount
 (the real total debited from the cardholder's card is `amount +
 surcharge`), and books a *separate* `MERCHANT` credit for it — entirely
 outside the `platformFee`/`reserveHold`/`splits` flow the base amount
-goes through. A surcharge is cost pass-through, not sale revenue: it is
+goes through. A surcharge is cost pass-through rather than sale revenue: it is
 never reduced by `platformFeeBps`, never withheld into a reserve, and
 never divided across marketplace split recipients — 100% of it reaches
 the charging merchant. Requires `captureMethod: "automatic"` — combined
@@ -270,7 +270,7 @@ defined answer for "how much of the surcharge was captured."
 **Explicitly out of scope for now**: refund interaction with surcharge
 is not modeled — refunding a surcharged payment does not automatically
 refund any portion of the surcharge. This is a deliberate scope
-boundary for this pass, not an oversight; revisit if/when surcharge
+boundary for this pass rather than an oversight; revisit if/when surcharge
 refund behavior needs to be defined.
 
 ## Reconciliation

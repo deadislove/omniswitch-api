@@ -18,10 +18,11 @@ import {
  * standard rail's 1-2 business days. This mock can't simulate that
  * wall-clock difference any more than it can for Ach/Wire's own
  * multi-day cycle (every rail here resolves whenever a test fires its
- * webhook, not after real elapsed time) — the two things that actually
- * distinguish this rail in this codebase are being a separately
+ * webhook rather than after real elapsed time) — the two things that
+ * actually distinguish this rail in this codebase are being a separately
  * selectable choice (`Payout.transferRail`) and carrying a real premium
- * fee (`calculateInstantPayoutFee()`), not a faster wall clock. Selected
+ * fee (`calculateInstantPayoutFee()`), independent of any faster wall
+ * clock. Selected
  * directly by `PayoutService.initiateTransfer()`'s rail resolution —
  * unlike Ach/Wire, never via the global `BANK_TRANSFER_PROVIDER` pick,
  * since choosing instant is a per-payout/per-merchant decision rather

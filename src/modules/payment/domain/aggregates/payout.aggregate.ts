@@ -42,8 +42,8 @@ export type PayoutTransferStatus = 'NOT_INITIATED' | 'PENDING_CONFIRMATION' | 'I
  * — see `calculateInstantPayoutFee()`. Deliberately a two-way choice
  * rather than exposing ACH vs. wire as a third/fourth option here: a
  * merchant doesn't pick its own standard rail's wire protocol in
- * reality either, that's a backend/banking-relationship detail, not a
- * product decision the way "faster, for a fee" is. Only ever set on
+ * reality either — that's a backend/banking-relationship detail rather
+ * than a product decision the way "faster, for a fee" is. Only ever set on
  * the *net amount* transfer, never the reserve-release follow-up
  * transfer (`recordReserveTransferPending()`/`recordReserveTransferInitiated()`
  * below) — that smaller, rarer leg always uses the standard rail; see

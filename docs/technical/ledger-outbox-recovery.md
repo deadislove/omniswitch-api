@@ -9,7 +9,7 @@ outbox events. It's not the outbox mechanism itself — that's
 covers the narrower question: once the relay has already tried an
 event and given up, what happens next.
 
-## Why `FAILED` is terminal, not auto-retried
+## Why `FAILED` is terminal rather than auto-retried
 
 `LedgerOutboxRelayService`'s `@Cron(EVERY_10_SECONDS)` tick picks up
 `PENDING` events and publishes them, marking each `PUBLISHED` only on
@@ -40,7 +40,7 @@ event's status from `FAILED` back to `PENDING`, so the relay's next
 tick picks it up again. It never touches the event's `entries`
 (the debit/credit lines) — those were already validated for
 double-entry balance at creation, and this endpoint is a
-delivery-status reset, not a ledger-correction tool. If the underlying
+delivery-status reset, never a ledger-correction tool. If the underlying
 entries themselves are wrong, this isn't the fix for that.
 
 The reset is atomic and conditional — `resetToPending()` only succeeds
@@ -63,7 +63,7 @@ status instead of silently clobbering the other outcome. An unknown
 and looks for events still sitting in `PENDING` long past when the
 relay should have attempted them — a crashed replica mid-batch, or
 write throughput that's been outrunning the 10-second tick. That's an
-alert, not a recovery action: those events are still `PENDING` and the
+alert rather than a recovery action: those events are still `PENDING` and the
 relay will pick them up on its own next tick regardless; the point of
 the alert is just making sure a human notices something's been off for
 longer than it should. This recovery tool handles the other case —

@@ -11,7 +11,7 @@ import { Money } from '../value-objects/money.vo';
  * deliberately simplified, illustrative stand-in in that real
  * neighborhood, same "round number in the real range" posture
  * `INSTANT_PAYOUT_FEE_BPS` already uses — a real integration would read
- * this off Klarna's own merchant agreement, not a constant.
+ * this off Klarna's own merchant agreement rather than a constant.
  */
 export const KLARNA_MERCHANT_FEE_BPS = 399;
 

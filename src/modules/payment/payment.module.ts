@@ -337,7 +337,7 @@ import { WebhookDeliveryAdminController } from './application/controllers/webhoo
     // Also an ordinary provider, but deliberately never one of the
     // useFactory's choices below — PayoutService injects this one
     // directly, since picking the instant rail is a per-payout/
-    // per-merchant decision, not a whole-deployment default. See
+    // per-merchant decision, rather than a whole-deployment default. See
     // BankTransferPort's own docblock.
     InstantBankTransferAdapter,
     {

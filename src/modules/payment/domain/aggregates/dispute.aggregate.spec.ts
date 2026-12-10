@@ -48,7 +48,7 @@ describe('Dispute', () => {
       expect(dispute.status).toBe('LOST');
     });
 
-    it('DECLINE escalates to ARBITRATION, not a final state', () => {
+    it('DECLINE escalates to ARBITRATION rather than reaching a final state', () => {
       const dispute = disputeInPreArbitration();
       dispute.decidePreArbitration('DECLINE');
       expect(dispute.status).toBe('ARBITRATION');

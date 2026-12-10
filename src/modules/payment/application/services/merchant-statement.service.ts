@@ -44,8 +44,9 @@ const REFUND_EVENT_TYPES = new Set(['PAYMENT_REFUNDED', 'BNPL_REFUNDED']);
  * Idempotent on `(merchantId, periodStart, periodEnd)` rather than
  * overwriting — a closed period's own ledger history doesn't change
  * after the fact (a chargeback is attributed to the period it was
- * *received* in, not resolved in, same convention
- * `RiskTieringService`'s trailing lost-dispute rate already uses — see
+ * *received* in, rather than the period it was resolved in — the same
+ * convention `RiskTieringService`'s trailing lost-dispute rate already
+ * uses — see
  * `DisputePort.findByMerchantStatusInRange()`'s own docblock), so
  * regenerating the same period is expected to produce the exact same
  * numbers, and a statement a merchant has already looked at shouldn't

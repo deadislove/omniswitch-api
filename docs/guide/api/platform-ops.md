@@ -39,11 +39,11 @@ List every record, optionally filtered by `?pspProvider=`.
 ### `PATCH /admin/psp-operational-config/:pspProvider/:feature`
 
 Upsert semantics — creates the record if this `(pspProvider, feature)`
-pair doesn't exist yet, otherwise updates it. Free-form editing, not a
-state machine: there's no invalid-transition concept (an operator
-correcting a mistaken `ENABLED` back to `REQUESTED` is a normal,
+pair doesn't exist yet, otherwise updates it. This is free-form editing
+rather than a state machine: there's no invalid-transition concept (an
+operator correcting a mistaken `ENABLED` back to `REQUESTED` is a normal,
 legitimate edit). `updatedBy` is derived from the caller's own merchant
-id, not accepted in the body.
+id, never accepted in the body.
 
 **Body**: `{ status?, contactReference?, notes?, lastVerifiedAt? }` — all optional; omitted fields are left unchanged.
 

@@ -62,7 +62,7 @@ describe('evaluateCompellingEvidence3Eligibility', () => {
     expect(result.reasons.some((r) => r.includes('#2'))).toBe(true);
   });
 
-  it('reports every failed check at once, not just the first', () => {
+  it('reports every failed check at once, beyond just the first', () => {
     const evidence: DisputeEvidence = {
       priorUndisputedPaymentIds: ['p1'],
       matchedCriteria: [{ type: 'IP', value: '1.2.3.4' }],

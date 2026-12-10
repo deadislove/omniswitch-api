@@ -5,14 +5,14 @@ import { DisputeEvidence } from '../services/dispute-evidence';
 
 /**
  * `PRE_ARBITRATION`/`ARBITRATION` are reachable **only for Adyen-routed
- * disputes** — confirmed against official API docs, not assumed: Stripe's
+ * disputes** — confirmed against official API docs rather than assumed: Stripe's
  * own Dispute object `status` enum
  * (`warning_needs_response`/`warning_under_review`/`warning_closed`/
  * `needs_response`/`under_review`/`appeal_needs_response`/
  * `appeal_under_review`/`won`/`lost`/`prevented`) has no equivalent to
  * either state — a Stripe-routed dispute can never reach them, enforced
- * in `openPreArbitration()` below by checking `pspProvider`, not left as
- * a documentation-only expectation. Adyen's Dispute Management API does
+ * in `openPreArbitration()` below by checking `pspProvider`, instead of
+ * being left as a documentation-only expectation. Adyen's Dispute Management API does
  * expose this as a real, actionable stage (`PREARBITRATION_OPEN`, then
  * either `PREARBITRATION_ACCEPTED` — a loss — or `PREARBITRATION_DECLINED`,
  * escalating to `SCHEME_ARBITRATION`).
@@ -51,7 +51,7 @@ export class Dispute {
     private readonly _delegationId?: string,
     private readonly _initiatedBy?: PaymentInitiator,
     private readonly _merchantRiskTierAtDecision?: 'LOW' | 'MEDIUM' | 'HIGH',
-    /** Structured CE3.0-shaped evidence — see dispute-evidence.ts. `undefined` when `submitEvidence()`'s free-text path was used instead (mutually exclusive with `_evidence`, not both populated). */
+    /** Structured CE3.0-shaped evidence — see dispute-evidence.ts. `undefined` when `submitEvidence()`'s free-text path was used instead (mutually exclusive with `_evidence` — the two are never populated together). */
     private _structuredEvidence?: DisputeEvidence,
     /**
      * Stripe's own `enhanced_eligibility_types` (`visa_compelling_evidence_3`/
@@ -183,7 +183,7 @@ export class Dispute {
    * Adyen's `PREARBITRATION_OPEN` webhook. Guarded to Adyen only (see this
    * file's own `DisputeStatus` docblock) — a Stripe-routed dispute calling
    * this is a bug in the caller (Stripe's webhook payload structurally
-   * cannot produce this), not a real-world case to handle gracefully.
+   * cannot produce this) rather than a real-world case to handle gracefully.
    */
   openPreArbitration(): void {
     if (this._pspProvider !== 'ADYEN') {
@@ -203,7 +203,7 @@ export class Dispute {
    * terminal state `resolve('LOST')` reaches; `DECLINE` escalates to
    * `SCHEME_ARBITRATION`, which later resolves to WON/LOST via `resolve()`
    * once Adyen reports the scheme's ruling — this method only handles the
-   * decision itself, not that later ruling.
+   * decision itself; that later ruling is handled elsewhere.
    */
   decidePreArbitration(decision: 'ACCEPT' | 'DECLINE'): void {
     if (this._status !== 'PRE_ARBITRATION') {

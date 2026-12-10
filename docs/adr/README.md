@@ -27,6 +27,8 @@ who weren't in the room for any of these decisions.
 | [0005](./0005-first-party-node-sdk.md) | A first-party Node/TypeScript client, beyond just a documented REST API | Accepted |
 | [0006](./0006-multi-language-sdk-parity.md) | Multi-language SDK parity (Java, .NET, Python, Rust, Go) | Accepted |
 | [0007](./0007-github-packages-publishing.md) | Publish sdk/node, sdk/java, and sdk/dotnet to GitHub Packages | Accepted |
+| [0008](./0008-terraform-kubernetes-infrastructure-boundary.md) | Terraform owns the cluster and below; `k8s/` owns everything inside it | Accepted |
+| [0009](./0009-psp-operational-config-registry.md) | A generalized registry for PSP operational config, instead of a one-off Account Updater flag | Accepted |
 
 ## Format
 

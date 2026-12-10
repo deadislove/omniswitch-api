@@ -161,7 +161,7 @@ export class PaymentAggregate {
      * `undefined` when no `binInfo` was available (e.g. a subscription
      * renewal charge). The actual Durbin Amendment / Regulation II
      * dual-network routing obligation falls on the card issuer and the
-     * PSP's own processing stack, not on this platform — see
+     * PSP's own processing stack, outside this platform entirely — see
      * `ledger-and-settlement.md`'s smart-routing section. This field
      * exists so a compliance report can find which payments fall in
      * scope without re-deriving it from `binInfo`'s raw JSONB blob.
@@ -186,7 +186,7 @@ export class PaymentAggregate {
      * Whether the caller attested that Visa/Mastercard surcharge
      * disclosure happened before this charge — this backend has no
      * checkout UI of its own to verify disclosure content against, so
-     * this is a recorded attestation, not a validated fact. See
+     * this is a recorded attestation rather than a validated fact. See
      * `domain/services/surcharge.ts`'s `validateSurcharge()` for where
      * this gates the charge (a surcharge with this unset or `false` is
      * always rejected, regardless of amount).
@@ -798,7 +798,7 @@ export class PaymentAggregate {
    *   flagging even if it's within the hard per-transaction limit.
    *
    * `fraudSignals` is unrelated to `agentContext` above — it applies to
-   * every charge (human or agent), not just delegation-initiated ones.
+   * every charge (human or agent), beyond just delegation-initiated ones.
    * Unlike `pspRiskSignal` (see that field's own docblock), velocity/
    * device-fingerprint signals genuinely are available *before* the PSP
    * is ever called — a client-supplied device fingerprint ID arrives with

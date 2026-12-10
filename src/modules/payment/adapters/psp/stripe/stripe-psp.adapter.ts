@@ -256,7 +256,7 @@ export class StripePSPAdapter extends PSPAdapterPort {
    * — present (an object with a `type` of `'apple_pay'`/`'google_pay'`/
    * `'link'`) only when the charge actually came from a wallet; absent
    * entirely for a typed-in card, so (unlike `networkTokenized`) that
-   * absence is itself the signal, not an unknown.
+   * absence is itself the signal rather than an unknown.
    */
   private extractPaymentMethodType(response: any): { paymentMethodType?: PSPChargeResponse['paymentMethodType'] } {
     const card = response.charges?.data?.[0]?.payment_method_details?.card;

@@ -251,8 +251,8 @@ export class AdyenPSPAdapter extends PSPAdapterPort {
    * `networkTxReference` field as a signal here even though it's
    * related: real Adyen returns that on every approved card payment
    * (it's the network's own reference for *later* MIT/subscription
-   * charges, not evidence that *this* charge itself used a network
-   * token), so treating its presence as `networkTokenized` would
+   * charges rather than evidence that *this* charge itself used a
+   * network token), so treating its presence as `networkTokenized` would
    * overstate how often this fires.
    */
   private extractNetworkTokenization(response: any): { networkTokenized?: boolean } {

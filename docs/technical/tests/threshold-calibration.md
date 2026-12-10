@@ -209,7 +209,7 @@ npm run calibration:fraud:run
 ```
 
 `generate-synthetic-fraud-signals.ts` (fixed seed `20261026`) models
-three scenarios, not two: `NORMAL` (95%), `CARD_TESTING_ATTACK` (3%,
+three scenarios instead of two: `NORMAL` (95%), `CARD_TESTING_ATTACK` (3%,
 split 70/30 into an "aggressive" fast-bot sub-profile and a "stealthy"
 slow/low-volume one deliberately designed to evade velocity
 thresholds), and `LEGITIMATE_SHARED_IP` (2%, split 80/20 into ordinary
@@ -226,7 +226,7 @@ generic "legitimate" bucket, is what lets the calibration below report
 
 `calibrate-fraud-signal-scoring.ts` calls `evaluateFraudSignals()`
 directly against `DEFAULT_FRAUD_SIGNAL_THRESHOLDS` — the real
-production defaults, not a copy:
+production defaults, never a copy:
 
 | Score threshold | Flagged | Precision | Recall | LEGITIMATE_SHARED_IP false-positive rate |
 |---|---|---|---|---|
@@ -247,20 +247,20 @@ recall caps at ~67-68% even at the strictest threshold tested, because
 the "stealthy" card-testing sub-profile is deliberately modeled to stay
 under velocity thresholds — a real, known limitation of velocity-based
 detection (a patient attacker can evade it by rate-limiting itself),
-not a tuning mistake. Catching that pattern needs a different signal
+rather than a tuning mistake. Catching that pattern needs a different signal
 entirely (e.g. cross-charge card-fingerprint correlation over longer
-horizons) — a real, open gap, not something this calibration pass
-claims to solve.
+horizons) — a real, open gap that this calibration pass does not
+claim to solve.
 
 **Does/doesn't, same posture as every other exercise here**: proves the
 methodology (precision/recall plus a named-subgroup false-positive
 check) runs correctly against the real production function and
 produces real, reproducible findings — the threshold-vs-false-positive
-tradeoff above is a genuine result, not a guess. Doesn't tell you what
+tradeoff above is a genuine result rather than a guess. Doesn't tell you what
 the real production thresholds should be: the three scenarios' rates
 and each dimension's generative story
-(`generate-synthetic-fraud-signals.ts`) are illustrative assumptions,
-not fitted to real traffic, because none exists in this repository.
+(`generate-synthetic-fraud-signals.ts`) are illustrative assumptions
+that aren't fitted to real traffic, because none exists in this repository.
 All three threshold/weight groups (device/IP/merchant velocity) are
 overridable per-deployment via `FRAUD_DEVICE_VELOCITY_*`/
 `FRAUD_IP_VELOCITY_*`/`FRAUD_MERCHANT_VELOCITY_*` env vars

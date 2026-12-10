@@ -10,10 +10,10 @@ reading before touching either workflow file.
 Four other workflows exist under `.github/workflows/` with narrower,
 unrelated triggers, each documented where its subject matter actually
 lives rather than here: `chaos-drill.yml` (monthly schedule +
-`workflow_dispatch`, not push-triggered — see
+`workflow_dispatch`, rather than push-triggered — see
 [`tests/chaos-testing.md`](./tests/chaos-testing.md)), `sdk-package.yml`
 (push to `main`, but only on `sdk/**` changes) and `sdk-publish.yml`
-(triggered by `sdk-v*` tags, not pushes — see
+(triggered by `sdk-v*` tags instead of pushes — see
 [`sdk/README.md`](./sdk/README.md)), and `gitlab-mirror.yml` (push to
 `main`, unconditional — see
 [`disaster-recovery.md`](./disaster-recovery.md#known-gaps), a backup
@@ -36,13 +36,13 @@ dependencies).
 `test/setup-env.ts` already assumes — see
 [`architecture.md`'s Testing section](./architecture.md#testing)), then
 runs `npm run test:e2e -- --shard=${{ matrix.shard }}/3` — Jest's own
-built-in sharding splits the spec files roughly into thirds, not a
+built-in sharding splits the spec files roughly into thirds, instead of a
 hand-maintained file list. Widened from 2 shards to 3 after
 host-CPU-contention-driven flakiness (see "Parallelizing e2e workers"
 below) kept surfacing as a different random spec file failing each
 run rather than the same one twice — fewer files per shard lowers
-peak CPU pressure per job, which is a mitigation for the contention
-itself, not a fix targeted at any specific test. `api` itself is
+peak CPU pressure per job, which mitigates the contention
+itself rather than fixing any specific test. `api` itself is
 deliberately not started —
 the e2e suite talks to a Nest app booted in-process by Jest/Supertest
 (`test/utils/test-app.ts`), rather than to the containerized `api` service. See
@@ -443,7 +443,7 @@ session has already shown to be noisy independent of anything under
 this repository's control.
 
 **Follow-up — shard count widened from 2 to 3**: real CI runs kept
-confirming the residual risk above was real, not theoretical — repeated
+confirming the residual risk above was real rather than theoretical — repeated
 runs of the same PR each failed a different, unrelated spec file
 (`reserve.e2e-spec.ts` on one run, then `subscriptions.e2e-spec.ts` +
 `risk-tiering.e2e-spec.ts` + `webhook-delivery-log.e2e-spec.ts` together
@@ -452,7 +452,7 @@ under deliberately added CPU contention reproduced the same
 no-two-runs-alike pattern on `risk-tiering.e2e-spec.ts` alone (once a
 plain test timeout, once a reserve top-up that silently never ran in
 time). None of these pointed at one fixable line — fewer files per
-shard, not a code change, is the lever actually available here. `ci.yml`
+shard is the only lever actually available here — not a code change. `ci.yml`
 moved to `strategy.matrix.shard: [1, 2, 3]` / `--shard=N/3` on that
 basis: a direct reduction in peak concurrent CPU demand per job, same
 mitigation shape as the original 2-shard split, just narrower.

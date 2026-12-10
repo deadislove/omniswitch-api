@@ -9,12 +9,13 @@
  * `FraudSignalResolverService` *before* the PSP is ever called, then pass
  * the result here and into the aggregate).
  *
- * Rule-based, not ML — consistent with this codebase's existing posture on
- * risk signals it doesn't have network-scale data to train a model against
- * (fraud/risk scoring generally, across this codebase, is structurally
- * limited by the absence of real network-scale transaction volume, not a
- * gap this one function can close on its own). Thresholds
- * below are initial, documented guesses, not calibrated against real data —
+ * Rule-based rather than ML — consistent with this codebase's existing
+ * posture on risk signals it doesn't have network-scale data to train a
+ * model against (fraud/risk scoring generally, across this codebase, is
+ * structurally limited by the absence of real network-scale transaction
+ * volume — a gap no single function here can close on its own). Thresholds
+ * below are initial, documented guesses that still await calibration against
+ * real data —
  * same caveat `threshold-calibration.md` already applies to the dispute/
  * risk-tier thresholds; this one still needs its own calibration pass once
  * real traffic exists.
@@ -62,7 +63,7 @@ export interface FraudSignalInput {
 export interface FraudSignalAssessment {
   /** Additive contribution for `PaymentAggregate.calculateRiskScore()` — 0 when no signal was available, so an existing caller that supplies neither `velocity` nor `device` sees no change in behavior. */
   scoreContribution: number;
-  /** Which specific rules fired — recorded on the payment independently of the blended score, so an auditor can see *why*, not just the final number. */
+  /** Which specific rules fired — recorded on the payment independently of the blended score, so an auditor can see *why*, beyond just the final number. */
   flags: string[];
 }
 
@@ -94,7 +95,7 @@ export interface FraudSignalThresholds {
  * than any single device ever would. A first pass at these defaults used
  * the same order of magnitude as the device thresholds and immediately
  * false-positived on exactly that real traffic pattern in this repo's own
- * e2e run — caught by e2e, not by the unit tests for the pure scoring
+ * e2e run — caught by e2e rather than by the unit tests for the pure scoring
  * function above, which mock velocity counts directly and have no way to
  * exercise what real concurrent traffic actually produces.
  */

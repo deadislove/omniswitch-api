@@ -37,18 +37,18 @@ migration that renames or drops a column.
 `https://3ds.omniswitch.io/challenge/...` URL without ever calling a real
 PSP, so a payment that entered `REQUIRES_ACTION` this way had no
 `pspTransactionId` and could never be resolved by any webhook — a genuine
-correctness bug (a payment could get permanently stuck), not just a missing
+correctness bug (a payment could get permanently stuck), beyond just a missing
 feature. Fixed by removing the pre-emptive branch entirely: the PSP is now
 always actually called, and only *its* response can produce
 `REQUIRES_ACTION`, matching how Stripe/Adyen's real SCA engines behave. A
 card's issuing country is now forwarded to the PSP as a hint
-(`PSPChargeRequest.binCountry`) — informing, not deciding, the PSP's own
+(`PSPChargeRequest.binCountry`) — it informs rather than decides the PSP's own
 challenge decision. `scripts/mock-psp/server.js` was extended to simulate
-this realistically (European `binCountry` triggers a challenge, not just the
+this realistically (European `binCountry` triggers a challenge, beyond just the
 existing `FORCE_3DS` test marker). Full writeup in
 [`docs/business-domain/payment-lifecycle.md`](docs/business-domain/payment-lifecycle.md#fixed-bug-pre-emptive-3ds-used-to-have-no-psp-transaction-id).
 Regression-tested in `payment.saga.spec.ts` (asserts the PSP was actually
-invoked, not just that the result looked right) and covered by the existing
+invoked, beyond just that the result looked right) and covered by the existing
 `test/webhooks.e2e-spec.ts` 3DS flow.
 
 ### 3. Reconciliation — ✅ resolved
@@ -71,16 +71,16 @@ queryable via `ReconciliationAdminController`
 on-demand check; ADMIN/OPERATOR only). `scripts/mock-psp/server.js` was
 extended with in-memory settlement tracking and Stripe/Adyen-shaped
 settlement-report endpoints so this could be verified against something
-that behaves like a real PSP, not a hand-rolled stub. Full design in
+that behaves like a real PSP, rather than a hand-rolled stub. Full design in
 [`docs/technical/reconciliation.md`](docs/technical/reconciliation.md).
 
 **Verifying this surfaced a real, significant bug unrelated to
 reconciliation itself**: TypeORM/`pg` silently serializes a raw `Date`
 object bound as a query parameter using the *host machine's local timezone
-offset*, not UTC, when the target column is `timestamp without time zone`
+offset* instead of UTC, when the target column is `timestamp without time zone`
 (this project's `@CreateDateColumn()` default) — shifting every date-range
 comparison by that offset on any non-UTC machine. This affected two
-**pre-existing** query sites, not just the new reconciliation query:
+**pre-existing** query sites, beyond just the new reconciliation query:
 `PaymentTypeOrmRepository.findByMerchantId()`'s date filter, and —
 significantly — `LedgerOutboxTypeOrmRepository.findStale()`, the cutoff
 query behind the outbox dead-letter alerting sweep
@@ -133,13 +133,12 @@ adopting it needs zero deployment-manifest changes) and
 "Migration path" section, covering both the K8s-secrets question and the
 remaining dev-mode-Vault-to-production steps (persistent storage backend,
 HA, auto-unseal against a cloud KMS). The auth-method half of that
-migration is already done, not just planned: `VaultTransitService` now
+migration is already done, beyond just planned: `VaultTransitService` now
 supports an `approle` mode (`VAULT_AUTH_METHOD=approle`, short-lived
 token with background renewal — see `src/shared/vault/vault-transit.service.ts`)
 alongside the original static root token; `docker-compose.yml`'s `vault`
 service still uses the static token for local dev, which is the right
-default for a disposable dev stack, not a sign the alternative doesn't
-exist.
+default for a disposable dev stack; the alternative exists too.
 
 ### 5. Observability gaps — partially resolved
 `k8s/deployment.yaml` had carried `prometheus.io/scrape: "true"` /
@@ -151,10 +150,10 @@ and outbox-recovery gaps above. **`/metrics` now exists**
 Node.js/process metrics, plus PSP circuit breaker state/success
 rate/latency (`omniswitch_psp_*`, sourced from `PaymentProcessorFactory`)
 and ledger outbox backlog (`omniswitch_ledger_outbox_{pending,failed}_total`)
-— all pull-computed at scrape time from existing state, not
+— all pull-computed at scrape time from existing state, instead of
 manually-incremented counters that could drift from it. Verified live: a
 real charge and a simulated dead-lettered outbox event both showed up in a
-re-scrape within the same process, not just at startup.
+re-scrape within the same process, beyond just at startup.
 
 **Payment-volume counters are now covered too**: `omniswitch_payments_total`
 (labeled `status`/`provider`) closes the one gap this section originally
@@ -199,8 +198,8 @@ by exactly one per additional charge on the same (status, provider) pair.
   `k8s/external-secrets-example.yaml` — no real SIEM/Loki/Elasticsearch
   cluster in this repo to verify against). It closes the *centralization*
   half of the Req 10.5 gap; *tamper-evidence* is a property of whatever
-  backend it's pointed at, not something this manifest can provide on its
-  own — see that file's header and `security-and-compliance.md`.
+  backend it's pointed at — this manifest alone can't provide that
+  — see that file's header and `security-and-compliance.md`.
 
 ---
 
@@ -232,7 +231,7 @@ deadline) that the payment's state machine has no room to represent.
   (`GET /admin/disputes/:id`) make the response deadline actually visible
   to an operator — the specific gap DEV_README used to call out.
 - **Resolution**: the PSP/card network's final decision arrives by a
-  *second* webhook, not an operator action — Stripe's `charge.dispute.closed`
+  *second* webhook rather than an operator action — Stripe's `charge.dispute.closed`
   (`status: 'won'|'lost'`), Adyen's `CHARGEBACK` (final debit, LOST) /
   `CHARGEBACK_REVERSED` (WON). `WON` returns the payment to `SUCCEEDED`;
   `LOST` moves it to `REFUNDED` and books a ledger entry via the same
@@ -247,7 +246,7 @@ deadline) that the payment's state machine has no room to represent.
   `ReconciliationService`/`LedgerOutboxRelayService`'s alerting elsewhere in
   this codebase (see those for the "wire to real paging in production"
   caveat). What changed is that the deadline is now a real, queryable field
-  or an operator to see, not something that only ever existed as a string
+  or an operator to see, instead of something that only ever existed as a string
   inside `PaymentDisputedEvent`.
 
 Verified end to end (`test/webhooks.e2e-spec.ts`, 6 new tests, real HTTP
@@ -273,8 +272,8 @@ configured rate like the other two sites.
 `POST /:id/capture` used to transition straight to `SUCCEEDED` on *any*
 capture call, partial or full — the first capture, however small, silently
 and permanently closed off ever capturing the rest of the authorization.
-Not just a missing feature: a merchant doing split-shipment billing (charge
-what's shipped, not the full order up front) would authorize $100, capture
+Not just a missing feature: a merchant doing split-shipment billing (charging
+only what's shipped instead of the full order up front) would authorize $100, capture
 $30 for the first shipment, and have no way to ever collect the remaining
 $70 through this API again.
 
@@ -287,7 +286,7 @@ is accepted from that state — only reaching `SUCCEEDED` once the sum of all
 captures equals the original authorized amount. Over-capturing (the sum of
 captures exceeding the authorization) is rejected with 409
 `CAPTURE_EXCEEDS_AUTHORIZATION` before ever calling the PSP. Omitting
-`amount` on a capture call now captures whatever's left, not the full
+`amount` on a capture call now captures whatever's left, instead of the full
 original amount (which would have over-captured on any call after the
 first). `GET /:id` and the capture response now expose `captures`,
 `totalCaptured`, `remainingCapturable` — the same shape already used for
@@ -338,10 +337,10 @@ and fixed while building #6 below — see that entry. Admin-editable via
 `PATCH /admin/merchants/:id/fee-rate` (ADMIN only) and settable at
 onboarding via an optional `platformFeeBps` on `POST /admin/merchants`.
 Verified end to end: a merchant seeded with 500bps (5%) charges $100 and
-the ledger's `FEE` entry books exactly $5.00, not the default $1.50
+the ledger's `FEE` entry books exactly $5.00, instead of the default $1.50
 (`test/ledger-and-outbox.e2e-spec.ts`); the admin endpoint is RBAC-tested
 (ADMIN can change it, a merchant caller gets 403) and range-validated
-(0–10,000bps; out-of-range is rejected with 422, not clamped).
+(0–10,000bps; out-of-range is rejected with 422 rather than clamped).
 
 **Tiered/volume-based pricing is now real too**: `MerchantEntity.feeTiers`
 — an optional, ascending `{ minVolumeMinorUnits, bps }[]` schedule,
@@ -395,7 +394,7 @@ decision on now exists, which it didn't before.
 
 ### 9. Circuit breaker / health metrics are unbounded cumulative counters — ✅ resolved
 `successCount`/`totalRequests`/`totalLatencyMs` used to accumulate for as
-long as the Redis keys lived, not a sliding window — a bad incident from
+long as the Redis keys lived, instead of a sliding window — a bad incident from
 months ago would stay baked into the reported success rate forever. Fixed
 by bucketing `recordSuccess`/`recordFailure` writes into per-minute Redis
 keys (`circuit:{provider}:bucket:{epochMinute}:{success|total|latencyMs}`)
@@ -413,7 +412,7 @@ written directly into Redis; `/metrics` reflected only the in-window data
 (if the old bucket had counted, the reported success rate would have
 collapsed to ~0%; it stayed at the correct value instead). A real charge
 was also made through the running app to confirm `recordSuccess` writes to
-the *current* bucket correctly, not just that manually-injected data reads
+the *current* bucket correctly, beyond just that manually-injected data reads
 back. Verifying this also surfaced a real, unrelated infrastructure bug —
 see [`docs/technical/infra-verification-status.md`](docs/technical/tests/infra-verification-status.md)
 for the Redis port collision it led to finding and fixing.
@@ -428,7 +427,7 @@ bootstrap. Fixed with `OutboxAdminController`
 roles) backed by `OutboxRecoveryService` — the retry is an atomic
 conditional update (only succeeds if the event is currently `FAILED`, so two
 operators retrying the same event can't race each other), and it's purely a
-delivery-status reset, not a correction of the underlying ledger entries
+delivery-status reset, never a correction of the underlying ledger entries
 (those stay immutable once double-entry-validated). Verified end to end in
 `test/ledger-and-outbox.e2e-spec.ts`: a real dead-lettered event is listed,
 a non-admin is rejected with 403, retry resets it to `PENDING`, a second
@@ -439,7 +438,7 @@ next tick actually publishes it — not just a status flip.
 Nothing in this repo used to establish what "normal" throughput/latency
 looks like, so there was no way to tell if a future change regressed
 performance, and no evidence for the K8s HPA thresholds (`k8s/hpa.yaml`'s
-70% CPU / 80% memory targets were reasonable-looking defaults, not
+70% CPU / 80% memory targets were reasonable-looking defaults, never
 measured). Fixed with real Artillery-driven load tests
 (`scripts/load-test/`) against the actual production Docker image,
 resource-capped to match `k8s/deployment.yaml`'s limits (1 CPU / 512Mi) so
@@ -492,7 +491,7 @@ credential logged in and successfully onboarded a second merchant through
 
 ---
 
-## Tier 3 — worth doing, not urgent
+## Tier 3 — worth doing, though not urgent
 
 ### MFA (TOTP) for merchant login — ✅ resolved
 PCI DSS Req 8.4.2 (multi-factor authentication) used to be "not implemented
@@ -514,7 +513,7 @@ The TOTP secret is envelope-encrypted via the same `VaultTransitService`
 that key rather than adding a second one, since Vault Transit encryption
 doesn't care what plaintext it's given. Backup codes are bcrypt-hashed,
 same posture as `apiKeySecretHash`, and single-use — consumed (removed
-from storage) the moment one succeeds, not just checked.
+from storage) the moment one succeeds, instead of merely checked.
 
 **Opt-in for MERCHANT/OPERATOR/READONLY, mandatory for ADMIN**: this
 closes the "not implemented anywhere" half of the PCI gap — the
@@ -532,7 +531,7 @@ for what this still doesn't cover.
 version (v13) rebuilt its crypto internals on `@noble`/`@scure`, which
 ship ESM-only — `@scure/base`'s `export const` at the top of the file
 broke Jest's CommonJS transform outright (`SyntaxError: Unexpected token
-'export'`), failing every e2e suite, not just the new MFA one. Downgraded
+'export'`), failing every e2e suite, beyond just the new MFA one. Downgraded
 to `otplib@12` (the last version with the classic `authenticator`
 singleton API and CJS-native dependencies) rather than fighting Jest's
 transform config for one package — noted here since "upgrade otplib" is
@@ -544,17 +543,17 @@ encrypt/decrypt, real Postgres/Redis): wrong code at confirm leaves MFA
 off; a correct code enables it and returns real backup codes; login for
 an MFA-enabled merchant returns a restricted token; that token is
 rejected on an ordinary protected route (`POST /auth/revoke`) with
-`MFA_VERIFICATION_REQUIRED`, not silently accepted; a wrong code at
+`MFA_VERIFICATION_REQUIRED`, never silently accepted; a wrong code at
 `/auth/mfa/verify` is rejected; a correct one issues a full, working
 token; a backup code works exactly once and is rejected on reuse;
 disabling MFA rejects a wrong code and requires the real one. Full e2e
 suite (53/53) still passes — `JwtAuthGuard`'s change is on the hot path
-for every authenticated request in the app, not just MFA-specific routes.
+for every authenticated request in the app, beyond just MFA-specific routes.
 
 ### API versioning cleanup — ✅ resolved
 `VersioningType.URI` was enabled in `main.ts`, but every controller
 hand-wrote `'api/v1/...'` as its own literal `@Controller()` path string —
-the versioning config was decorative, not functional. A real `v2` would
+the versioning config was decorative rather than functional. A real `v2` would
 have meant hand-writing `'api/v2/...'` on a new controller with zero help
 (or safety) from Nest's versioning system, and nothing would have stopped
 someone from typing `'api/v1/...'` on it by mistake.
@@ -574,20 +573,20 @@ else with zero changes needed.
 `@Controller({ version: VERSION_NEUTRAL })` and excluded from the global
 `'api'` prefix — `k8s/deployment.yaml`'s probe paths (`/health/live`,
 `/health/ready`) and the Prometheus scrape annotation's path (`/metrics`)
-are fixed external contracts, not part of this API's own versioned
+are fixed external contracts, outside this API's own versioned
 surface, and would have broken (silently, until the next deploy) had they
 picked up `/api/v1/` like everything else.
 
 The resulting URLs are byte-identical to before this change — that was
-the point: this is a pure internal-mechanism fix, not a behavior change.
+the point: this is a pure internal-mechanism fix rather than a behavior change.
 Verified two ways: the entire pre-existing e2e suite (which only ever
 calls the resulting `/api/v1/...` URLs) passes unchanged, which by itself
 doesn't prove much (it would pass whether Nest generated the prefix or it
 was still hardcoded); the real verification was manual, against the
 actual built app — confirming `/health`, `/health/live`, `/health/ready`,
 `/metrics` all resolve unprefixed while `/api/health`, `/api/v1/health`,
-and `/api/metrics` correctly 404 (proving they're genuinely excluded, not
-just coincidentally reachable twice), and that a real route 404s without
+and `/api/metrics` correctly 404 (proving they're genuinely excluded,
+rather than just coincidentally reachable twice), and that a real route 404s without
 the `/api/v1` prefix it used to get for free as hardcoded text. New
 `test/api-versioning.e2e-spec.ts` (6 tests) turns that manual check into
 permanent regression coverage — exactly what this gap's writeup asked
@@ -611,7 +610,7 @@ already-confirmed charge. Manage it via `POST /admin/merchants`
 (`settlementCurrency`, optional) or `PATCH
 /admin/merchants/:id/settlement-currency`. Full design — including why
 converting the merchant's payout leg needs two separately-currency-balanced
-ledger legs linked by a new `FX_CLEARING` account type, not just a third
+ledger legs linked by a new `FX_CLEARING` account type, beyond just a third
 entry — in
 [`docs/business-domain/fx-conversion.md`](docs/business-domain/fx-conversion.md#fx-conversion-merchant-settlement-currency).
 
@@ -622,7 +621,7 @@ entry — in
    `undefined` properties from the generated `UPDATE`, so the *previous*
    value stayed in Postgres despite the API reporting the field as
    cleared. Caught only because the e2e test asserted against a fresh
-   `repository.findOne()` read, not the API response from the same call
+   `repository.findOne()` read, instead of the API response from the same call
    that had just "cleared" it. The identical bug existed in
    `MfaService.disableMfa()` from the MFA round
    (`mfaSecretCiphertext = undefined`) — found and fixed at the same time;
@@ -635,7 +634,7 @@ entry — in
    emitted `design:type` reflection metadata, and a `string | null`
    property reflects as bare `Object` — which fails at
    `DataSource.initialize()` with `Data type "Object" ... is not
-   supported`, not at compile time, and (in this case) manifested as what
+   supported`, instead of at compile time, and (in this case) manifested as what
    looked like a hung test process rather than a clear error, which cost
    real time to root-cause. Fixed by adding an explicit `type: 'varchar'`
    to both affected columns (`settlementCurrency`, `mfaSecretCiphertext`).
@@ -684,7 +683,7 @@ is already a well-known external shape and the k8s-probe/PSP-callback
 endpoints aren't really "the API" a client integrates against.
 
 Unlike the previous few rounds this one didn't surface a functional bug —
-it was a documentation completeness gap, not a behavioral one. The one
+it was a documentation completeness gap rather than a behavioral one. The one
 thing worth flagging for later: while auditing `AuthController`'s actual
 thrown exceptions to get `@ApiResponse` status codes right, `MfaService`
 turned out to throw `409 Conflict` for "wrong state" cases (already
@@ -766,7 +765,7 @@ currency while the FX/`MERCHANT` legs correctly use the net-of-reserve
 amount; a manual release books the offsetting entry and flips status to
 `RELEASED`, confirmed via a fresh, separately-timed DB read (this is what
 caught the replica-lag bug above); releasing an already-released hold is
-rejected with 409, not double-booked; the release-eligible sweep releases
+rejected with 409 rather than double-booked; the release-eligible sweep releases
 an elapsed hold and correctly leaves an ineligible one alone; admin
 listing/filtering and the non-admin 403 both work. Full suite (`npm test`
 18/18, `npm run test:e2e` 75/75) still passes.
@@ -784,16 +783,16 @@ policy would drive, but not the policy itself — no automatic tier
 transitions as a merchant's risk profile changes over time. That's now
 closed too: `RiskTieringService` recomputes each auto-managed merchant's
 trailing 90-day lost-dispute rate (`countByMerchantSince()`, a new
-`DisputePort` method — deliberately a true count, not `findMany()`'s
+`DisputePort` method — deliberately a true count, instead of `findMany()`'s
 admin-listing `limit`-capped one) and adjusts `reserveBps`/
 `reserveHoldDays` to one of three deliberately simple, illustrative
-tiers — this is a mechanism demonstration, not a calibrated underwriting
-model; see `RiskTieringService`'s docblock for the exact thresholds and
-why they're round numbers, not derived from real fraud data.
+tiers — this is a mechanism demonstration rather than a calibrated underwriting
+model; see `RiskTieringService`'s docblock for the exact thresholds, which
+are round numbers rather than derived from real fraud data.
 
-- **Bidirectional, not just escalation.** Every sweep tick recomputes the
+- **Bidirectional, beyond just escalation.** Every sweep tick recomputes the
   tier from scratch off the current trailing window — a merchant whose
-  dispute rate improves tapers back down automatically, not just up.
+  dispute rate improves tapers back down automatically, rather than only climbing.
 - **A manual override sticks.** `MerchantEntity.riskTierAutoManaged`
   (default `true`) gates the sweep; an operator's
   `PATCH .../reserve-policy` call sets it to `false` as a side effect, so
@@ -829,7 +828,7 @@ why they're round numbers, not derived from real fraud data.
    produced a visibly wrong result in production — but it would have the
    moment anything did. Fixed alongside the first bug, mirroring
    `findByMerchantId()`'s already-correct handling (including binding
-   `.toISOString()`, not a raw `Date`, for the naive-`TIMESTAMP`
+   `.toISOString()` instead of a raw `Date`, for the naive-`TIMESTAMP`
    `created_at` column — see `reconciliation.md`'s writeup of the same
    timezone-shift bug class). The new `countByMerchantSince()` on
    `DisputePort` uses the identical `.toISOString()` pattern for the same
@@ -844,16 +843,16 @@ auto-management and the sweep leaves it alone even with a high dispute
 rate, until `risk-tier-auto` re-enables it; a merchant's reserve is
 proven to taper back down to `LOW` once its one lost dispute is pushed
 (via a direct DB write) outside the 90-day trailing window — proving the
-adjustment genuinely runs in both directions, not just escalation; and
+adjustment genuinely runs in both directions, beyond just escalation; and
 the non-admin 403. Full suite (`npm test` 18/18, `npm run test:e2e`
 90/90) still passes.
 
-**A test-infrastructure adjustment, not a product bug**: adding this
+**A test-infrastructure adjustment rather than a product bug**: adding this
 suite (plus the subscriptions and reserve-hold suites from the same
 round) pushed the full e2e run's cumulative `POST /payments/charge`
 volume within one IP-scoped 60-second rate-limit window high enough to
 start 429-ing *unrelated* later spec files — the whole suite finishes in
-well under 60s, so every file's charge calls share one bucket, not one
+well under 60s, so every file's charge calls share one bucket instead of one
 per file. Fixed by raising `test/setup-env.ts`'s `RATE_LIMIT_MAX`
 default, same reasoning already applied to `AUTH_LOGIN_RATE_LIMIT` there
 ("a full e2e run legitimately does more of this than any single
@@ -875,7 +874,7 @@ this suite and passes 100% reliably in isolation. Filed here as a known
 flake in the same class as the pre-existing heap-threshold
 (`api-versioning.e2e-spec.ts`) and outbox-relay-timing
 (`ledger-and-outbox.e2e-spec.ts`) ones — a full-suite-scale test
-infrastructure fragility, not something to chase down inside a feature
+infrastructure fragility that isn't worth chasing down inside a feature
 round.
 
 ### Recurring billing / subscriptions — ✅ resolved
@@ -894,12 +893,12 @@ this entry covers the technical/architectural side.
   `amount`/`currency`/`interval` directly — the same way
   `POST /payments/charge` takes an amount directly rather than referencing
   a stored SKU. A reusable plan catalog for a multi-product merchant is a
-  real gap, not attempted here (see `future-directions.md`).
+  real gap that this round left unattempted (see `future-directions.md`).
 - **Billing reuses `PaymentCheckoutSaga.execute()` wholesale**, once per
   period, rather than re-implementing charging. A recurring charge gets
   the same smart routing, risk scoring, ledger booking (including the FX
   and reserve mechanisms above), and 3DS-response handling a one-time
-  charge gets, not a parallel, drifting copy of that logic. `binInfo` is
+  charge gets, instead of a parallel, drifting copy of that logic. `binInfo` is
   omitted for a renewal (no live card entry happens off-session) — already
   optional everywhere it's read.
 - **Crash-recovery / double-charge protection without a distributed
@@ -918,13 +917,13 @@ this entry covers the technical/architectural side.
   multi-week smart-retry schedule (Stripe's, for comparison, spaces
   retries out and factors in card-network-specific decline codes). The
   new period always anchors to the *schedule* (old `currentPeriodEnd` +
-  one interval), not to whenever a charge actually succeeded, so a
+  one interval), instead of to whenever a charge actually succeeded, so a
   multi-attempt dunning retry doesn't drift the subscription's billing
   date forward.
 - **Trial periods skip charging entirely** rather than a real
   SetupIntent-style card validation call — the stored `paymentMethodId`
   is trusted the same way a normal charge already trusts one. A
-  deliberate simplification, not a real "verify the card without
+  deliberate simplification instead of a real "verify the card without
   charging it" primitive.
 
 Endpoints: `POST /subscriptions` (charges the first period immediately
@@ -942,7 +941,7 @@ Postgres, real saga execution through mock-psp): a no-trial subscription
 charges immediately; a trial subscription charges nothing until it
 elapses; a failing first charge creates no subscription; the billing
 sweep renews a due subscription and the new period is proven to anchor to
-the *schedule* (old period end + interval), not to `now`; the
+the *schedule* (old period end + interval), instead of to `now`; the
 crash-recovery path is proven directly — a payment row is fabricated with
 the exact deterministic id a due subscription's period would produce,
 already `SUCCEEDED` with a sentinel `pspTransactionId`, and the sweep is
@@ -950,7 +949,7 @@ shown to advance the subscription *without* overwriting that sentinel
 (which a real re-charge would have, since `PaymentAggregate.create()` +
 `save()` would rewrite the row); a subscription is walked through all 3
 dunning attempts to cancellation; `cancelAtPeriodEnd` is shown to skip the
-final charge entirely, not renew-then-immediately-cancel; and ownership
+final charge entirely, instead of renewing then immediately cancelling; and ownership
 scoping (403 cross-merchant, list scoping) is covered. Full suite
 (`npm test` 18/18, `npm run test:e2e` 85/85) still passes.
 
@@ -968,7 +967,7 @@ manually looked at it, regardless of amount or how winnable it actually
 was. Fixed with a pure policy function (`domain/services/dispute-policy.ts`)
 that `DisputeService.recordDispute()` runs at creation time, classifying
 every new dispute as `ACCEPT`, `CONTEST`, or `MANUAL_REVIEW` — amount
-checked first (below an illustrative $15 threshold, not worth contesting
+checked first (below an illustrative $15 threshold it isn't worth contesting
 regardless of reason), then reason code against a small, deliberately
 conservative table (`product_not_received`/`duplicate` are auto-contested
 with a template; `fraudulent` and anything unrecognized default to
@@ -991,7 +990,7 @@ to know what to submit.
 notification integration (email/Slack/paging) has something to subscribe
 to now, even though nothing does yet. Same stand-in posture as
 `ReconciliationService`'s/the outbox relay's alerting elsewhere in this
-codebase, but a real extension point, not only a log line.
+codebase, but a real extension point rather than only a log line.
 
 **A significant, previously-undiscovered bug found verifying the new
 event emission**: an e2e test registered a listener via
@@ -1035,7 +1034,7 @@ the auto-contestable table. Full suite (`npm test` 18/18, `npm run
 test:e2e` 96/96) still passes.
 
 **Known simplifications**: the amount threshold and reason-code table are
-illustrative, not calibrated against real chargeback win-rate data (same
+illustrative rather than calibrated against real chargeback win-rate data (same
 posture as `RiskTieringService`'s tiers); no decline-code-nuanced
 learning from past outcomes; no per-merchant history weighting; and
 `ACCEPT` doesn't retroactively do anything to the dispute (there's no PSP
@@ -1132,9 +1131,9 @@ running test:
   `__metadata("design:type", SubscriptionResponseDto)` for Swagger's
   reflection-based schema generation, which references the class as a
   runtime *value* at decorator-evaluation time — and class declarations
-  are `let`-scoped (TDZ), not hoisted for value access the way function
-  declarations are. Declared in the wrong order, this throws a
-  `ReferenceError` at module load, not at request time. Fixed by
+  are `let`-scoped (TDZ), unlike function declarations, which are
+  hoisted for value access. Declared in the wrong order, this throws a
+  `ReferenceError` at module load instead of at request time. Fixed by
   reordering the class declarations.
 - **`PlanService.deactivate()` would have incorrectly blocked ADMIN**:
   the first version took `(id, merchantId)` and threw `ForbiddenException`
@@ -1168,7 +1167,7 @@ neither is connected to this round's code.
 **Known simplifications**: no downgrade credits (see above); a `Plan` has
 no versioning — editing isn't supported at all (only create/deactivate),
 so "raise the price for a tier" means creating a new `Plan` and migrating
-subscribers to it one `change-plan` call at a time, not an in-place edit.
+subscribers to it one `change-plan` call at a time, rather than an in-place edit.
 
 ### Marketplace & split payments (phase 1) — ✅ resolved
 Every charge used to be attributed to exactly one merchant, a flat peer
@@ -1204,7 +1203,7 @@ part of the proceeds directly to its own sellers:
   exclusive — see
   [`docs/business-domain/marketplace-and-payouts.md`](docs/business-domain/marketplace-and-payouts.md#splits--each-partys-own-settlement-currency-conversion-phase-2).
 
-**A real bug found and fixed during implementation, not just during
+**A real bug found and fixed during implementation, beyond just during
 testing**: `ChargeLedgerParamsResolverService.resolve()` — which now
 validates `splits` — used to only ever be called *after* a successful PSP
 charge, in `PaymentCheckoutSaga`'s `SUCCEEDED` branch, because until
@@ -1255,9 +1254,9 @@ own.
 The previous round's most notable open gap: a refund or lost dispute on a
 split payment used to debit only the *platform's* own account for the
 full amount, never touching the connected merchants who'd actually
-received a share of the original charge — not a ledger-corrupting bug
-(double-entry still balanced), but not what a real marketplace would want
-either. Closed now:
+received a share of the original charge. That's not a ledger-corrupting bug
+(double-entry still balanced), but it's also not what a real marketplace would want.
+Closed now:
 
 - **`PaymentAggregate.recordSplits()`** remembers the *original*
   charge-time `splits` — recorded once, immutable, same posture as
@@ -1277,13 +1276,13 @@ either. Closed now:
   reasoning in
   [`docs/business-domain/marketplace-and-payouts.md`](docs/business-domain/marketplace-and-payouts.md#reversing-a-split-on-refund-or-dispute-loss).
 
-**A real bug found during implementation, not just during testing**:
+**A real bug found during implementation, beyond just during testing**:
 `splits` used to only be recorded on the `Payment` aggregate inside
 `PaymentCheckoutSaga`'s immediate-`SUCCEEDED` branch. A charge that
 instead came back `REQUIRES_ACTION` (a 3DS challenge) skips that branch
 entirely — the charge is only confirmed later, when
 `WebhookProcessingService.markSucceeded()` processes the PSP's webhook,
-by which point it only has the persisted `Payment` row to work with, not
+by which point it only has the persisted `Payment` row to work with, instead of
 the original request. A split charge that happened to need a 3DS
 challenge would silently lose its split the instant the challenge
 completed — the ledger entry would book as an ordinary, unsplit charge,
@@ -1293,7 +1292,7 @@ them — *before* the PSP is ever called — regardless of how the charge
 eventually resolves, so the same payment row `WebhookProcessingService`
 re-fetches already carries them. This was found by deliberately writing a
 test for the interaction (a split charge forced through 3DS via the same
-`FORCE_3DS` mock-PSP marker `webhooks.e2e-spec.ts` already uses), not by
+`FORCE_3DS` mock-PSP marker `webhooks.e2e-spec.ts` already uses), rather than by
 accident — the general lesson from this session's earlier duplicate-`EventEmitterModule`
 bug (any state recorded only in a request's "everything succeeded
 immediately" branch is suspect once a codebase has more than one way for
@@ -1381,7 +1380,7 @@ none connected to this round's code.
 
 **Known simplifications**: no connected-account KYC/onboarding review
 (same as last round); no real payout/bank-transfer initiation — a
-`Payout` is a scheduling/accounting record, not an instruction to move
+`Payout` is a scheduling/accounting record rather than an instruction to move
 real money anywhere; and the very first sweep a long-running deployment
 ever runs would scan its entire ledger history once (the cursor has
 nothing to start from) — acceptable for a reference system, a production
@@ -1418,13 +1417,13 @@ begin with, just a simplified one. All three closed together:
   `EventEmitter2` and actually emits `subscription.past_due` (every
   failure that doesn't cancel) and `subscription.canceled` (dunning
   exhausted, `cancelAtPeriodEnd` reached, or an explicit
-  merchant-requested immediate cancel) — not just a `logger.warn()`
+  merchant-requested immediate cancel) — beyond just a `logger.warn()`
   line. Nothing subscribes to either yet; this closes "the event isn't
   even emitted", the same posture the dispute-policy round's
-  `dispute.created`/`dispute.resolved` events already established, not
-  "someone acts on it" (still open, see below).
+  `dispute.created`/`dispute.resolved` events already established.
+  "Someone acts on it" is still open, see below.
 
-**A real bug found during implementation, not just during testing**:
+**A real bug found during implementation, beyond just during testing**:
 the first version of `consumeCredit()` left a fully-consumed credit as
 a *zero* `Money` object rather than `undefined`. A zero `Money` still
 round-trips through Postgres as a real, non-null `"0"` value — so a
@@ -1468,7 +1467,7 @@ The last of the three Recurring Billing gaps: trials used to skip
 charging *and* skip validating the payment method entirely, trusting
 whatever `paymentMethodId` was supplied — a bad or already-revoked card
 was only discovered weeks later, when the trial tried to convert to a
-real charge. Closed with a genuinely new PSP adapter capability, not
+real charge. Closed with a genuinely new PSP adapter capability, beyond
 just application-layer logic:
 
 - **`PSPAdapterPort.verifyPaymentMethod()`** — a new abstract method
@@ -1487,7 +1486,7 @@ just application-layer logic:
   exact same `AcquirerRoutingService.executeWithSmartRouting()` path a
   real charge uses — a PSP outage falls back to the other provider the
   same way a charge would, but an actual decline does not (a declined
-  verification is a normal `{ success: false }` return, not a thrown
+  verification is a normal `{ success: false }` return rather than a thrown
   error, and `executeWithFallback()` only retries on the latter). A
   failed verification throws 422
   (`SUBSCRIPTION_PAYMENT_METHOD_VERIFICATION_FAILED`) and no
@@ -1516,7 +1515,7 @@ skipping PSP interaction *entirely* (creating a trial directly in KRW,
 which the mock PSPs don't support, to guarantee the eventual renewal
 would fail) — they now create with a real, verifiable currency (USD)
 and flip the subscription to KRW via a direct DB write *after*
-creation, since verification only runs once, at creation time, not on
+creation, since verification only runs once, at creation time, rather than on
 every billing attempt. `curl`-verified both new mock-psp endpoints
 directly (valid/invalid payment method, both providers) before running
 the suite. Full suite (`npm test` 18/18, `npm run test:e2e` 141/141)
@@ -1531,7 +1530,7 @@ the fact that a card was verified is persisted anywhere on the
 `Subscription` (no `pspVerificationId` stored), matching how a real
 charge's own verification isn't a separate persisted record either
 until money actually moves; and this is a synchronous, one-time check
-at trial creation, not an ongoing "is this card still valid" monitor for
+at trial creation, rather than an ongoing "is this card still valid" monitor for
 a trial that runs for weeks.
 
 ### Marketplace KYC & real payout initiation — ✅ resolved
@@ -1546,12 +1545,12 @@ actually move money. Both closed:
   (`{ legalName, taxId }`), which calls a new `KYCProviderPort` (a real
   HTTP call to an external verification service — a mock one here, same
   "single external HTTP call" shape as `FXRateProviderPort`). Gates
-  **payouts, not charges** — a `CONNECTED` merchant with `NOT_STARTED`
+  **payouts, never charges** — a `CONNECTED` merchant with `NOT_STARTED`
   KYC can still be a split recipient and accumulate real ledger credit;
   `ChargeLedgerParamsResolverService.resolve()`'s split validation
   doesn't read `kycStatus` at all. This deliberately mirrors real Stripe
   Connect's `charges_enabled`/`payouts_enabled` distinction. Deliberately
-  a synchronous three-state decision, not a `PENDING` state sitting in
+  a synchronous three-state decision, instead of a `PENDING` state sitting in
   the database for days — a real KYC review is genuinely async, often
   over days.
 - **`Payout.kycBlocked`** — set at `runSweep()` time from the recipient's
@@ -1599,7 +1598,7 @@ the same known, pre-existing `api-versioning.e2e-spec.ts` heap-threshold
 flake reconfirmed clean in isolation, unconnected to this round's code.
 
 **Known simplifications**: no real KYC review (synchronous, marker-driven
-mock, not an actual reviewer); no follow-up transfer for a reserve
+mock, instead of an actual reviewer); no follow-up transfer for a reserve
 released after its payout's net amount was already sent; and a mocked,
 synchronously-resolving bank rail — a real one settles over days and
 would need its own webhook-driven confirmation. See
@@ -1611,7 +1610,7 @@ The bank-rail gap the section above ended on: `BankTransferPort` had
 exactly one implementation, `MockBankTransferAdapter`, resolving every
 transfer synchronously as `SENT` — nothing modeling that a real ACH/wire
 transfer is accepted first and settles hours-to-days later. Closed with
-two real, async-settling adapters and a provider switch, not just a
+two real, async-settling adapters and a provider switch, beyond just a
 type change:
 
 - **`BankTransferResponse.status`** (`SENT` | `PENDING` | `FAILED`) —
@@ -1639,7 +1638,7 @@ type change:
   now indexed — see the new migration below) and moves it from
   `PENDING_CONFIRMATION` to `INITIATED`/`FAILED`. Idempotent: a duplicate
   delivery for an already-resolved transfer, or a delivery for an
-  unrecognized `transferId`, is logged and returned `200`, not treated
+  unrecognized `transferId`, is logged and returned `200` rather than treated
   as an error — the same posture the Stripe/Adyen webhook handlers
   already take toward redelivery.
 - **`1788450000000-AddPayoutTransferIdIndex`** — a plain index on
@@ -1659,7 +1658,7 @@ container's DNS name) — verified directly with `curl` against the
 running `mock-psp` container (`POST /ach/transfers` returns `pending`
 immediately; the container log shows the deferred signed callback firing
 ~200ms later). The Jest e2e suite itself can't observe that live round
-trip (`api` runs in-process there, not as a container `mock-psp` could
+trip (`api` runs in-process there, instead of as a container `mock-psp` could
 reach), so it verifies the receiving side directly instead — the same
 posture `webhooks.e2e-spec.ts` already takes toward Stripe/Adyen
 webhooks: a real computed signature, POSTed straight at
@@ -1667,7 +1666,7 @@ webhooks: a real computed signature, POSTed straight at
 
 Verified against real infrastructure: new `test/bank-transfer-rail.e2e-spec.ts`
 (11 tests) — initiating a transfer against the ACH rail lands the payout
-in `PENDING_CONFIRMATION` with a real `transferId`, not `INITIATED`; a
+in `PENDING_CONFIRMATION` with a real `transferId`, never `INITIATED`; a
 second initiation attempt while pending is rejected 409; a correctly-
 signed `settled` webhook confirms it to `INITIATED`; a correctly-signed
 `failed` webhook moves it to `FAILED` with the given reason; redelivering
@@ -1677,7 +1676,7 @@ the same `settled` webhook twice is idempotent; a webhook for an unknown
 marker fails synchronously without ever reaching
 `PENDING_CONFIRMATION`; and the same `PENDING_CONFIRMATION` -> webhook
 -> `INITIATED` flow is reconfirmed against the Wire rail, proving the
-mechanism generalizes across providers, not just ACH. Regression-checked:
+mechanism generalizes across providers, beyond just ACH. Regression-checked:
 `test/marketplace-payouts.e2e-spec.ts` (15/15) and `test/webhooks.e2e-spec.ts`
 (15/15) both still pass unchanged against the mock rail's synchronous
 path.
@@ -1697,12 +1696,12 @@ real, structured `dispute.created`/`dispute.resolved` events since
 before this entry — but `grep -rn "@OnEvent" src` came back empty:
 nothing in this codebase had ever actually subscribed to them. A
 merchant's only way to learn about a dispute was polling
-`GET /admin/disputes`. Closed with a per-merchant channel, not a single
+`GET /admin/disputes`. Closed with a per-merchant channel, instead of a single
 global one:
 
 - **`MerchantEntity.disputeNotificationChannel`** (`EMAIL` | `SLACK` |
   `WEBHOOK`, defaults to `WEBHOOK`) + **`disputeNotificationTarget`**
-  (nullable — no target means no notification is sent, not an error) —
+  (nullable — no target means no notification is sent, never an error) —
   new `PATCH /admin/merchants/:id/dispute-notification-channel`, same
   "platform configures it on the merchant's behalf" idiom every other
   per-merchant policy setting in this codebase already uses (fee-rate,
@@ -1744,7 +1743,7 @@ Slack channel posts the real `{text}` shape with no signature header;
 the email channel posts `{to, subject, body}` to the mocked provider;
 clearing the target goes back to no notification; an unrecognized
 channel value is rejected `422`. All three channels' delivery is
-verified against a same-process capture HTTP server, not a mocked
+verified against a same-process capture HTTP server, instead of a mocked
 `fetch()` — a real socket, a real request, a real parsed body.
 Regression-checked: `dispute-policy.e2e-spec.ts` (6/6) still passes
 unchanged.
@@ -1754,7 +1753,7 @@ called a real third-party API with real credentials" posture as
 everywhere else in this codebase — no real Slack workspace or SMTP/email
 API has ever received one of these. Subscription events
 (`subscription.past_due`/`subscription.canceled`) still have no
-subscriber at all — this entry only wires up the dispute events, not a
+subscriber at all — this entry only wires up the dispute events, rather than a
 generic cross-cutting notification bus.
 
 ### Real async KYC review (Persona) — ✅ resolved
@@ -1783,7 +1782,7 @@ plus-provider-switch shape as the bank-transfer rail:
   looks the merchant up by `kycApplicationId` and moves it from
   `PENDING_REVIEW` to `VERIFIED`/`REJECTED`. Idempotent, same posture as
   `PayoutService.confirmTransfer()`. Deliberately its own
-  `KycWebhookController` inside `MerchantModule`, not folded into
+  `KycWebhookController` inside `MerchantModule`, rather than folded into
   `PaymentModule`'s `WebhookController` — KYC review is a `MerchantModule`
   concern (`MerchantEntity.kycStatus`), and `MerchantModule` must never
   depend on `PaymentModule` (the reverse already holds).
@@ -1817,7 +1816,7 @@ afterward.
 
 Verified against real infrastructure: new `test/kyc-review.e2e-spec.ts`
 (9 tests) — submitting against the real provider returns
-`PENDING_REVIEW` with a real `applicationId`, not an immediate decision;
+`PENDING_REVIEW` with a real `applicationId`, instead of an immediate decision;
 a correctly-signed `approved`/`rejected` webhook resolves it to
 `VERIFIED`/`REJECTED`; redelivering the same webhook twice is
 idempotent; a webhook for an unknown `applicationId` is a no-op `200`; a
@@ -1837,7 +1836,7 @@ ever actually been called with real credentials.
 The gap the bank-transfer-rail entry above named explicitly: transfer
 initiation only ever covered `netAmount` — if a reserve was released
 *after* that transfer already ran, there was no mechanism to ever send
-it. Closed with a second, fully independent transfer track, not a
+it. Closed with a second, fully independent transfer track, rather than a
 special case bolted onto the first one:
 
 - **`Payout.reserveTransferStatus`/`reserveTransferId`/`reserveTransferInitiatedAt`/
@@ -1846,7 +1845,7 @@ special case bolted onto the first one:
   `recordReserveTransferInitiated()`/`recordReserveTransferFailed()`
   mirror the netAmount methods exactly. Eligibility
   (`PayoutPort.findReserveTransferEligible()`) is just "reserve
-  released, has an amount, not KYC-blocked, not already
+  released, has an amount, isn't KYC-blocked, and isn't already
   initiated/pending" — no dependency on the netAmount transfer's own
   status at all, so a reserve released before, during, or long after
   that transfer is equally eligible for its own transfer the moment it
@@ -1871,7 +1870,7 @@ special case bolted onto the first one:
 updated when the bank-transfer-rail entry above added
 `PENDING_CONFIRMATION` to `PayoutTransferStatus` — it still listed only
 `NOT_INITIATED`/`INITIATED`/`FAILED`. The TypeScript type itself was
-always correct (typed via `PayoutTransferStatus`, not a separate
+always correct (typed via `PayoutTransferStatus`, never a separate
 hand-copied union); only the generated API documentation was
 incomplete. Fixed alongside adding the equivalent `reserveTransferStatus`
 property.
@@ -1898,7 +1897,7 @@ The last Agentic Payments gap: the original framing this section
 described ("ask me first for anything above $200") had never actually
 been built — a charge either fit the delegation's spend policy or was
 rejected outright, with no "hold for human approval" state in between.
-Closed with a genuinely new async flow, not an extension bolted onto
+Closed with a genuinely new async flow, rather than an extension bolted onto
 the existing synchronous reserve-then-charge path:
 
 - **`SpendPolicy.requireApprovalAboveAmount`** — must not exceed
@@ -1910,7 +1909,7 @@ the existing synchronous reserve-then-charge path:
   state. `PaymentController.charge()`'s AGENT branch now checks
   `delegation.spendPolicy.requiresApproval(amount)` *after* reserving
   spend (`reserveSpendOrThrow()` changed to return the loaded
-  `Delegation`, not `void`, so this doesn't cost a second query) — the
+  `Delegation`, instead of `void`, so this doesn't cost a second query) — the
   reservation happens either way, before the approval decision, so a
   flurry of pending requests can't collectively bust the monthly budget
   before any of them is decided. If gated, the original
@@ -1938,7 +1937,7 @@ the existing synchronous reserve-then-charge path:
    added to `payment.module.ts`'s `TypeOrmModule.forFeature([...])` but
    not to `app.module.ts`'s runtime entity list or
    `data-source.ts`'s CLI/migration entity list — both are explicit
-   arrays in this codebase, not auto-discovered (see
+   arrays in this codebase, never auto-discovered (see
    `docs/technical/architecture.md`'s own comment on `data-source.ts`
    documenting this exact footgun, hit here for the first time in this
    project rather than just documented). Surfaced immediately as
@@ -1992,7 +1991,7 @@ reported stolen" (retrying is actively harmful). Closed:
   subscription immediately on the first attempt, skipping `PAST_DUE`
   and the retry schedule entirely; a retryable decline keeps the
   existing day 1/3/7 backoff behavior exactly as before.
-- **The decline code flows end-to-end**, not just at the classification
+- **The decline code flows end-to-end**, beyond just at the classification
   site: `CheckoutSagaResult` gained `errorCode` (only set on a `FAILED`
   status), `PaymentCheckoutSaga.execute()` surfaces the PSP's own
   decline code on it, and `SubscriptionService.runBillingSweep()` passes
@@ -2009,7 +2008,7 @@ reported stolen" (retrying is actively harmful). Closed:
   listener can distinguish "this subscription's card is actually bad"
   from "dunning simply ran out of attempts" without re-deriving it.
 - This deliberately does **not** touch the routing-exception path (no
-  PSP available for a currency — a *thrown* error, not a PSP response):
+  PSP available for a currency — a *thrown* error, rather than a PSP response):
   that branch still calls `recordFailedCharge(now, maxAttempts)` with no
   `errorCode`, which `classifyDeclineCode(undefined)` treats as
   `RETRYABLE`, preserving every pre-existing KRW-routing-failure dunning
@@ -2040,7 +2039,7 @@ a timing-sensitive 404) both reconfirmed clean in isolation, unconnected
 to this round's code.
 
 **Known simplifications**: the hard-decline code set is illustrative —
-a small, reasonable-looking set of Stripe/Adyen-style codes, not
+a small, reasonable-looking set of Stripe/Adyen-style codes, not yet
 validated against real-world decline-code taxonomies or
 acquirer-specific variations; a real system would likely need this
 configurable per-PSP. See
@@ -2065,7 +2064,7 @@ power. Now a real, enforced mechanism:
   `POST /payments/charge` (see `PaymentController.charge()`) — every
   other endpoint's `@Roles()` doesn't list it, so an agent token gets a
   plain 403 anywhere else.
-- **Spend policy enforcement is a real, atomic reservation, not a
+- **Spend policy enforcement is a real, atomic reservation, rather than a
   soft check.** `DelegationService.reserveSpendOrThrow()` runs before
   the checkout saga ever calls a PSP (same "validate/reserve before
   money moves, there's no undo for a completed charge" principle
@@ -2097,7 +2096,7 @@ power. Now a real, enforced mechanism:
   verbatim** — `POST /delegations/:id/revoke` calls the same
   `TokenRevocationService.revokeToken()` `POST /auth/revoke` (logout)
   already relies on, so a revoked delegation's still-unexpired token is
-  rejected on its very next request (401 `TOKEN_REVOKED`), not just once
+  rejected on its very next request (401 `TOKEN_REVOKED`), rather than waiting until
   it naturally expires. No second revocation mechanism was invented for
   agent tokens specifically.
 - **Attribution on the audit trail.** An agent-initiated charge stores
@@ -2187,9 +2186,9 @@ starting it; that file gives the *business* reasoning in full.
   payouts (not charges), real (mocked) bank-transfer initiation, and a
   follow-up transfer for a reserve released after its payout's net
   amount was already sent (a fully independent second transfer track,
-  not a special case bolted onto the first) are now real, Tier 3 above.
+  rather than a special case bolted onto the first) are now real, Tier 3 above.
   What's still missing: a real KYC review (the mock decision is
-  synchronous and marker-driven, not an actual reviewer) and a real
+  synchronous and marker-driven, instead of an actual reviewer) and a real
   bank/ACH/wire rail (the mock resolves "sent" synchronously, a real one
   settles over days).
 - **Merchant risk tiering & reserves (mechanism and a basic auto-policy
@@ -2203,7 +2202,7 @@ starting it; that file gives the *business* reasoning in full.
   not the single-signal model this item originally described. What's
   still missing is a *real* risk model beyond that: the three tiers and
   escalation thresholds are deliberately simple, round numbers
-  illustrating the mechanism, not something calibrated against real
+  illustrating the mechanism rather than something calibrated against real
   fraud/chargeback data; dispute *reason* codes still don't feed in at
   all (fraud vs. "product not as described" carry very different signal,
   and nothing here distinguishes them yet); and a real model would
@@ -2212,14 +2211,14 @@ starting it; that file gives the *business* reasoning in full.
   still open)** — auto-accept/contest by amount and reason code,
   reason-code-specific evidence guidance, and a structured
   `dispute.created`/`dispute.resolved` notification hook are now real,
-  Tier 3 above. The `RiskTieringService` connection is now two-way, not
-  one: `RiskTieringService` reads dispute *outcomes* (lost-dispute rate)
+  Tier 3 above. The `RiskTieringService` connection is now two-way instead of
+  one-way: `RiskTieringService` reads dispute *outcomes* (lost-dispute rate)
   to set a merchant's reserve, and `dispute-policy.ts`'s
   `decideAutoDisposition()` reads that same risk tier back to scale the
   auto-accept threshold (LOW tier ×0.5, HIGH tier ×2) and extend the
   auto-contestable reason set for LOW-risk merchants. What's still
   missing: the thresholds/reason table and the tier multipliers
-  themselves are illustrative, not calibrated against real chargeback
+  themselves are illustrative rather than calibrated against real chargeback
   win-rate data; decline-code-nuanced learning from past outcomes; and
   no actual email/Slack/paging integration subscribed to the new event
   hook yet.
@@ -2258,7 +2257,7 @@ called — is now real; see "Agentic payments (delegation + spend policy)
 [`docs/business-domain/future-directions.md`](docs/business-domain/future-directions.md#agentic-payments)
 for the business framing. What follows is the technical detail on the
 genuinely remaining gaps, deliberately left open because they're new
-design surface, not oversights:
+design surface rather than oversights:
 
 - **Pre-authorized intents with a human-approval step — ✅ resolved**,
   see "Agentic payment human-approval hold" above: a charge above
@@ -2278,7 +2277,7 @@ design surface, not oversights:
 - **Standards alignment.** Stripe's agentic commerce tooling, Google's
   Agent Payments Protocol, and various agent-to-agent authorization
   proposals are all still evolving; `Delegation`/`SpendPolicy` implement
-  the durable business mechanism these are converging toward, not any
+  the durable business mechanism these are converging toward, rather than any
   one specific wire format — a real integration with an external
   standard would likely translate onto this domain model rather than
   replace it.

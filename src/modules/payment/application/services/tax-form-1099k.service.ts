@@ -11,8 +11,8 @@ import { MerchantService } from '../../../merchant/merchant.service';
 const TAX_FORM_SWEEP_BATCH_SIZE = 50;
 
 /**
- * This is the real statutory dollar figure, not an arbitrary round
- * number this codebase picked — but it's gone through a multi-year
+ * This is the real statutory dollar figure rather than an arbitrary
+ * round number this codebase picked — but it's gone through a multi-year
  * IRS phase-in that's genuinely worth re-checking against current
  * guidance for whatever tax year this gets used against: the American
  * Rescue Plan Act (2021) set the eventual threshold at $600 with no

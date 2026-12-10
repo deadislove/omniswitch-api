@@ -30,7 +30,9 @@ infrastructure provisioning and application deployment into one
 Terraform state is a well-known anti-pattern (infrastructure changes
 rarely and carries more blast radius; application deploys happen
 constantly and need fast iteration) — keeping them apart is deliberate,
-not an oversight.
+not an oversight. See
+[`../docs/adr/0008-terraform-kubernetes-infrastructure-boundary.md`](../docs/adr/0008-terraform-kubernetes-infrastructure-boundary.md)
+for the full reasoning and the alternatives this ruled out.
 
 ## Structure
 

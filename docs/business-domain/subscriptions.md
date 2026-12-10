@@ -202,7 +202,7 @@ on-file card current — a new expiry date after a reissue, or a new PAN
 after a lost/stolen replacement — without the cardholder doing anything.
 Stripe and Adyen each expose this to a PSP-integrating platform, but
 through genuinely different mechanisms — confirmed against each PSP's
-own documentation, not assumed:
+own documentation rather than assumed:
 
 - **Adyen — Real Time Account Updater.** Enabled by asking Adyen's
   support team to turn it on and configuring which fields to receive in
@@ -211,7 +211,7 @@ own documentation, not assumed:
   data in real time and, if found, retries the *same* charge
   automatically — Adyen's own docs describe this as appearing to the
   merchant as a single transaction, i.e. the retry happens inside one
-  API call/response, not as a second call this platform has to issue or
+  API call/response, instead of as a second call this platform has to issue or
   schedule. `storedPaymentMethodId` is unchanged by this process.
 - **Stripe — Automatic Card Updates.** A background service that
   reconciles with the card networks and updates the existing
@@ -241,18 +241,19 @@ if it ever raced with a concurrent dunning retry.
 Given that, the only engineering work that actually exists for this
 feature is:
 
-1. **Adyen: a business/ops action, not code** — ask Adyen's business
+1. **Adyen: a business/ops action rather than code** — ask Adyen's business
    contact to enable Real Time Account Updater and configure which
    fields to receive, then track that request's status via
    `GET`/`PATCH /admin/psp-operational-config/:pspProvider/:feature` — a
    registry for PSP account-level operational/business configuration
    arranged outside this platform's own code (see
-   `PspOperationalConfig`'s own docblock for the general case this
-   serves beyond just Account Updater). The first real record
+   `PspOperationalConfig`'s own docblock, and
+   [`../adr/0009-psp-operational-config-registry.md`](../adr/0009-psp-operational-config-registry.md)
+   for why it's a registry rather than an Adyen-specific flag). The first real record
    (`pspProvider=ADYEN`, `feature=ACCOUNT_UPDATER_REAL_TIME`,
    `status=NOT_REQUESTED`) already exists in this registry; its
-   `status` is the source of truth for this business action's progress,
-   not a second place to record it.
+   `status` is the sole source of truth for this business action's
+   progress, with no second place to record it.
 2. **Stripe: a visibility-only webhook handler.** `WebhookProcessingService.
    handleStripeEvent()` handles `payment_method.automatically_updated` by
    emitting a `payment_method.auto_updated` event per subscription
@@ -267,7 +268,7 @@ feature is:
    active subscription. `fingerprintChanged` is a real, usable signal for
    the "same card across attempts" gap already documented in
    `fraud-signal-scoring.md` — a card number actually changing is exactly
-   the kind of event that gap would need to know about, not a new,
+   the kind of event that gap would need to know about, instead of a new,
    independently-invented data shape.
 
 ## Trials

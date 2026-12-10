@@ -132,7 +132,7 @@ carries one breakdown per currency it actually saw activity in):
 |---|---|
 | `grossVolume` / `platformFee` / `providerFee` | `PAYMENT_CHARGED`/`BNPL_CAPTURED` events where this merchant is the only `MERCHANT`-type entry (a non-split charge) — `grossVolume` is reconstructed as `MERCHANT` credit + `FEE` + `BNPL_PROVIDER_FEE` from that same event, since the entries alone only ever record the net-of-fee credit |
 | `refundedAmount` | `MERCHANT` debits from `PAYMENT_REFUNDED`/`BNPL_REFUNDED` events |
-| `chargebackCount` / `chargebackAmount` | `DisputePort.findByMerchantStatusInRange()` — `LOST` disputes *received* in the period, not resolved in it (see that method's own docblock for why) |
+| `chargebackCount` / `chargebackAmount` | `DisputePort.findByMerchantStatusInRange()` — `LOST` disputes *received* in the period, rather than resolved in it (see that method's own docblock for why) |
 | `marketplaceSplitProceeds` | Net of this merchant's `MERCHANT` credits/debits from events with *more than one* `MERCHANT`-type entry — i.e. a split charge |
 | `netSettlement` | The literal net balance of **every** `MERCHANT`-type entry for this merchant in the period, regardless of event type or split-ness |
 

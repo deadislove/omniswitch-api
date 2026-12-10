@@ -152,8 +152,8 @@ export class LedgerOutboxEvent {
    * and everything downstream of "net amount" — the FX_CLEARING/MERCHANT
    * legs — uses net-of-reserve instead of the full net amount.
    *
-   * `surcharge` is a consumer-facing card-fee add-on, not sale revenue —
-   * it books as its own MERCHANT credit, entirely outside the
+   * `surcharge` is a consumer-facing card-fee add-on rather than sale
+   * revenue — it books as its own MERCHANT credit, entirely outside the
    * fee/reserve/split flow below (never reduced by `platformFee`, never
    * held by `reserveHold`, never divided by `splits`), and inflates the
    * `PSP_SETTLEMENT` debit by the same amount, since that's the actual
@@ -599,8 +599,9 @@ export class LedgerOutboxEvent {
   /**
    * A BNPL order's capture — the point real Klarna actually pays the
    * merchant, independent of whether the end customer ever finishes
-   * paying Klarna back in installments (that credit risk is Klarna's
-   * own, not this platform's or the merchant's). `BNPL_SETTLEMENT`
+   * paying Klarna back in installments (that credit risk belongs solely
+   * to Klarna — neither this platform nor the merchant carries it).
+   * `BNPL_SETTLEMENT`
    * stands in for `PSP_SETTLEMENT` (money received from Klarna rather
    * than a card network); `providerFee` is Klarna's own merchant fee,
    * booked as a separate line item from this platform's own

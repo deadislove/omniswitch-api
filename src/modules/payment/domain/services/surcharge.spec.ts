@@ -55,7 +55,7 @@ describe('validateSurcharge', () => {
     expect(result.capAmount.amount).toBeCloseTo(2.9, 2);
   });
 
-  it('allows a surcharge exactly at the cap (boundary, not strictly less)', () => {
+  it('allows a surcharge exactly at the cap (an inclusive boundary rather than a strict-less-than one)', () => {
     const result = validateSurcharge({
       baseAmount,
       surchargeAmount: Money.of(2.9, 'USD'),

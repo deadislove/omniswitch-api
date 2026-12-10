@@ -338,7 +338,7 @@ which of a payout's two transfers a given `transferId` belongs to, so
 then the reserve one — same idempotent, log-and-ignore posture toward
 an unrecognized or already-resolved `transferId` either way.
 
-### Instant payouts: a real rail choice, not just a faster settlement mechanism
+### Instant payouts: a real rail choice, beyond just a faster settlement mechanism
 
 Real PSPs (Stripe Instant Payouts, Visa Direct push-to-card) and
 real-time payment networks (RTP, FedNow) let a connected merchant
@@ -349,7 +349,7 @@ models this as a fourth `BankTransferPort` implementation, same
 `PENDING` -> webhook-confirmed shape as `AchBankTransferAdapter`/
 `WireBankTransferAdapter` (this mock can't simulate either rail's real
 wall-clock settlement delay, so the honest differentiator modeled here
-is the rail choice and its fee, not a faster clock).
+is the rail choice and its fee, rather than a faster clock).
 
 **Deliberately *not* one of `BANK_TRANSFER_PROVIDER`'s three choices.**
 The existing `mock`/`ach`/`wire` pick is a whole-deployment default,
@@ -366,7 +366,7 @@ always wins; absent that, the recipient merchant's own
 absent both, `STANDARD` — the existing global `BankTransferPort`
 binding, completely unchanged from before this rail existed.
 
-**The premium is a real deduction, not a cosmetic note.** Choosing
+**The premium is a real deduction rather than a cosmetic note.** Choosing
 `INSTANT` computes `calculateInstantPayoutFee()` — an illustrative
 150bps, in the real neighborhood of Stripe Instant Payouts' published
 rate — against `netAmount`, and actually sends `netAmount` minus that

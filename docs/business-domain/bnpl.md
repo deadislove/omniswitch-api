@@ -1,7 +1,7 @@
 # Buy Now, Pay Later (BNPL)
 
 A Klarna-style buy-now-pay-later order is a fundamentally different
-settlement shape from a card charge, not another payment method branch
+settlement shape from a card charge instead of another payment method branch
 inside one — this is its own aggregate, its own port, its own
 controller, and its own file here. See
 [`ledger-accounting.md`](./ledger-accounting.md) for the underlying
@@ -95,8 +95,8 @@ collection outcome. `KLARNA_MERCHANT_FEE_BPS = 399` (3.99%) is a
 deliberately simplified, illustrative stand-in in that real
 neighborhood, same "round number in the real range" posture
 `INSTANT_PAYOUT_FEE_BPS` already uses elsewhere in this codebase — a
-real integration would read this off Klarna's own merchant agreement,
-not a constant.
+real integration would read this off Klarna's own merchant agreement
+instead of a constant.
 
 A refund (`createBnplRefundEntries()`) credits `BNPL_SETTLEMENT` and
 debits the merchant for the refunded amount — it deliberately does
@@ -116,14 +116,15 @@ a card refund already takes.
   a card's 3DS `actionUrl` redirect.
 - **No splits, FX, or reserve holds.** A card charge's
   `createChargeEntries()` supports marketplace splits and
-  settlement-currency conversion; a BNPL capture does not. Out of
-  scope for this pass, not a limitation this platform is unaware of.
+  settlement-currency conversion; a BNPL capture does not. This is a
+  deliberate cut for this pass, called out here rather than left as a
+  silent gap.
 - **One provider, no smart routing.** `BnplAdapterPort` has exactly one
   concrete implementation (`KlarnaBnplAdapter`) — no
   `BANK_TRANSFER_PROVIDER`-style provider pick, since this reference
   project only models one BNPL provider. A second (Affirm, Afterpay)
   would need its own adapter behind this same port.
-- **Idempotent on `idempotencyKey`, not on any Klarna-side
+- **Idempotent on `idempotencyKey`, independent of any Klarna-side
   deduplication.** A retried `createOrder()` call returns the
   already-created order from this platform's own persistence rather
   than ever placing a second order against Klarna.

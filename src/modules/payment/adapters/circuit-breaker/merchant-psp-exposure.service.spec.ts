@@ -140,7 +140,7 @@ describe('MerchantPspExposureService', () => {
     expect(await exposure.isExposedToDegradedPsp('merchant_1', ['STRIPE', 'ADYEN'])).toBe(true);
   });
 
-  it('is exposed while the degraded PSP is HALF_OPEN too, not just OPEN', async () => {
+  it('is exposed while the degraded PSP is HALF_OPEN, same as OPEN', async () => {
     for (let i = 0; i < 5; i++) await circuitBreaker.recordFailure('STRIPE');
     jest.advanceTimersByTime(31_000); // past RECOVERY_TIME_MS — flips to HALF_OPEN on next check
     await circuitBreaker.assertAvailable('STRIPE');

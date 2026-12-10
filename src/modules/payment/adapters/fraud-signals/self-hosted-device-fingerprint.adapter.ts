@@ -7,22 +7,24 @@ import { DeviceFingerprintPort, DeviceFingerprintResolution } from '../../ports/
  * via `DEVICE_FINGERPRINT_PROVIDER=self-hosted` — a self-maintained,
  * publicly-documented rule set rather than a commercial vendor's API: the
  * underlying signals (canvas/WebGL/AudioContext fingerprinting, headless-
- * browser tells) are themselves public, long-published research, not a
- * secret this platform would need to license. The plan if that stops being
- * good enough is a commercial-grade vendor adapter behind this same port,
- * triggered by a measured false-negative rate once real production data
- * exists (or an operator forcing the switch manually) — not a rewrite.
+ * browser tells) are themselves public, long-published research rather
+ * than a secret this platform would need to license. The plan if that
+ * stops being good enough is a commercial-grade vendor adapter behind
+ * this same port, triggered by a measured false-negative rate once real
+ * production data exists (or an operator forcing the switch manually) —
+ * a swap-in, without a rewrite.
  *
- * Deliberately rule-based, not ML — same honesty this codebase already
- * applies to `PaymentAggregate.calculateRiskScore()` (see that method's
- * own "(In real implementation, check merchant history)" comment): these
- * are the well-known, publicly-documented headless/automation tells, not a
- * claim of sophistication this platform can't back up. `rawSignalMetadata`
- * is optional and, when absent, this resolves to a neutral "no anomaly
- * detected" result rather than fabricating a score from nothing — a
- * checkout page that only sends the opaque `fingerprintId` (no raw signal
- * metadata) gets velocity-based risk only (see `FraudSignalResolverService`),
- * not device-consistency risk from this adapter.
+ * Deliberately rule-based rather than ML — same honesty this codebase
+ * already applies to `PaymentAggregate.calculateRiskScore()` (see that
+ * method's own "(In real implementation, check merchant history)"
+ * comment): these are the well-known, publicly-documented headless/
+ * automation tells, without any claim of sophistication this platform
+ * can't back up. `rawSignalMetadata` is optional and, when absent, this
+ * resolves to a neutral "no anomaly detected" result rather than
+ * fabricating a score from nothing — a checkout page that only sends
+ * the opaque `fingerprintId` (no raw signal metadata) gets
+ * velocity-based risk only (see `FraudSignalResolverService`), with no
+ * device-consistency risk from this adapter.
  */
 @Injectable()
 export class SelfHostedDeviceFingerprintAdapter extends DeviceFingerprintPort {

@@ -377,7 +377,7 @@ of the merchant's — see
 
 Outbound delivery inspection/replay — a separate concern from the inbound
 receivers above; this is this system's own record of what it sent *to*
-a merchant's webhook endpoint, not a PSP callback *into* this system.
+a merchant's webhook endpoint, rather than a PSP callback *into* this system.
 
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|

@@ -8,11 +8,12 @@ import { PspFeeScheduleService } from './psp-fee-schedule.service';
  * Env-var-backed configuration for the two surcharge inputs that aren't
  * domain logic: the per-PSP cap (basis points, checked against the base
  * charge amount) and the list of regions where surcharging is banned
- * outright. Same "tunable list lives in config, not in a hardcoded
+ * outright. Same "tunable list lives in config rather than a hardcoded
  * constant or a new table" posture as `PspFeeScheduleService` — this
- * deployment's actual values, not a code change, and this list changes
- * at the pace of legislation (infrequent, high-stakes), so a redeploy per
- * change is not a burden that justifies an admin-editable registry table.
+ * deployment's actual values live in config, without needing a code
+ * change, and this list changes at the pace of legislation (infrequent,
+ * high-stakes), so a redeploy per change is not a burden that justifies
+ * an admin-editable registry table.
  *
  * `capBpsByProvider` is deliberately **not** the same config value
  * `PspFeeScheduleService` uses for smart-routing's cost estimate, even
@@ -23,11 +24,11 @@ import { PspFeeScheduleService } from './psp-fee-schedule.service';
  * routing-estimate tweak silently moves a legal compliance cap, or vice
  * versa. Which cost basis (pure interchange vs. the full merchant
  * discount rate `PspFeeScheduleService` represents) the card network
- * rules actually require is still an open legal question, not yet
- * confirmed by counsel. Until that's
+ * rules actually require is still an open legal question, still awaiting
+ * confirmation by counsel. Until that's
  * answered, `SURCHARGE_CAP_BPS_STRIPE`/`SURCHARGE_CAP_BPS_ADYEN` default to
  * `PspFeeScheduleService`'s own percentage (converted to bps) purely as a
- * placeholder — explicitly callable out as provisional, not calibrated.
+ * placeholder — explicitly called out as provisional rather than calibrated.
  */
 @Injectable()
 export class SurchargeConfigService {

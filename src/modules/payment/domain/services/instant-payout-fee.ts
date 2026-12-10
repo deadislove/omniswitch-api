@@ -12,8 +12,8 @@ export const INSTANT_PAYOUT_FEE_BPS = 150;
 /**
  * The premium charged for settling a payout via the instant rail
  * instead of the standard one — deducted from `Payout.netAmount` at
- * transfer time (see `PayoutService.initiateTransfer()`), not baked
- * into the sweep's original net/reserve split, since the rail choice
+ * transfer time (see `PayoutService.initiateTransfer()`), rather than
+ * baked into the sweep's original net/reserve split, since the rail choice
  * happens later and can vary per transfer.
  */
 export function calculateInstantPayoutFee(amount: Money): Money {

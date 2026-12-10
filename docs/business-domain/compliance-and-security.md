@@ -91,7 +91,7 @@ code change.
 `PSPChargeResponse.paymentMethodType` surfaces whether a given
 authorization actually came from a wallet, read from the PSP's own
 response — same "ingest the PSP's own signal" posture as
-`networkTokenized` above, not something this platform computes. Real
+`networkTokenized` above, rather than something this platform computes. Real
 Stripe exposes this one level up from the network-token field read
 above (`payment_method_details.card.wallet`, present only for an
 actual wallet charge); real Adyen exposes it at the top-level

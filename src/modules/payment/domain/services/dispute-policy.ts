@@ -153,7 +153,7 @@ export function evidenceGuidanceFor(reason?: string): string {
  * `product_not_received`/`product_unacceptable`/`subscription_canceled`/
  * `unrecognized`), while Adyen's `chargebackReasonCode` exposes the raw
  * network code (e.g. Visa's `10.4`) — confirmed these are genuinely
- * different abstraction levels, not two dialects of the same thing. This
+ * different abstraction levels, rather than two dialects of the same thing. This
  * category is what `decidePreArbitrationAction()` below reasons over,
  * instead of either PSP's raw `reason` string directly.
  */
@@ -177,7 +177,7 @@ const STRIPE_REASON_CATEGORY: Record<string, DisputeReasonCategory> = {
   general: 'UNKNOWN',
 };
 
-// Illustrative, not exhaustive — covers the real, commonly-seen Visa/
+// Illustrative rather than exhaustive — covers the real, commonly-seen Visa/
 // Mastercard codes, same "verified against real sources, expand as real
 // codes are seen in production" posture as decline-code-classifier.ts's
 // own docblock. Visa's dotted codes are matched by prefix (10.x/11.x/
@@ -233,7 +233,7 @@ export type PreArbitrationAutoDecision = 'ACCEPT' | 'DECLINE' | 'MANUAL_REVIEW';
  * only for cases with a real chance), or leave to an operator. Adyen-only
  * in practice (see `Dispute.openPreArbitration()`'s own docblock), but
  * this function itself is PSP-agnostic — it reasons over the normalized
- * category, not Adyen's raw codes directly.
+ * category, independent of Adyen's raw codes.
  *
  * Deliberately conservative on `FRAUD`: the issuer already rejected the
  * merchant's first defense to reach pre-arbitration at all, and a fraud

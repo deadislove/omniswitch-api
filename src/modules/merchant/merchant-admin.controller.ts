@@ -602,7 +602,7 @@ export class MerchantAdminController {
   @Patch(':merchantId/operational-notes')
   @ApiOperation({
     summary:
-      'Set free-form operator notes (account contact, special terms, known issues) — replaces the previous value entirely, not appended',
+      'Set free-form operator notes (account contact, special terms, known issues) — replaces the previous value entirely rather than appending to it',
   })
   @ApiResponse({ status: 200, type: MerchantSummaryDto })
   @ApiResponse({ status: 404, description: 'Merchant not found' })

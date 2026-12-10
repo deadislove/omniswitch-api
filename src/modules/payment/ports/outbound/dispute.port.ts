@@ -55,8 +55,8 @@ export abstract class DisputePort {
    * statement period needs an upper bound every other query here (all
    * open-ended "since") doesn't. `createdAt`-bounded, same convention
    * `countByMerchantSince()` already uses: a dispute's chargeback is
-   * attributed to the period it was *received* in, not the period it
-   * was eventually resolved in, so a later-arriving resolution can't
+   * attributed to the period it was *received* in, rather than the
+   * period it was eventually resolved in, so a later-arriving resolution can't
    * retroactively change an already-generated statement.
    */
   abstract findByMerchantStatusInRange(

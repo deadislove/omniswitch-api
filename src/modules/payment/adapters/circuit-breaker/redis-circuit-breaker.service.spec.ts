@@ -247,7 +247,7 @@ describe('RedisCircuitBreakerService', () => {
     await expect(breaker.assertAvailable('STRIPE')).rejects.toThrow('OPEN');
   });
 
-  it('a failed HALF_OPEN trial call re-opens the circuit immediately, not after FAILURE_THRESHOLD failures again', async () => {
+  it('a failed HALF_OPEN trial call re-opens the circuit immediately, without needing FAILURE_THRESHOLD failures again', async () => {
     for (let i = 0; i < 5; i++) {
       await breaker.recordFailure('STRIPE');
     }

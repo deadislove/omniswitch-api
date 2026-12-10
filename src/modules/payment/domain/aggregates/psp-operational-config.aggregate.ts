@@ -5,7 +5,7 @@ import { PSPProvider } from './payment.aggregate';
  * A registry for PSP account-level operational/business configuration
  * that lives outside this platform's own code — things arranged through
  * a PSP's support/sales channel (e.g. Adyen's Real Time Account Updater,
- * enabled by asking Adyen's support team, not by calling an API — see
+ * enabled by asking Adyen's support team rather than by calling an API — see
  * `docs/business-domain/subscriptions.md`'s Account Updater section) —
  * rather than anything this platform's own adapters implement. Before
  * this existed, that kind of state had nowhere to live except tribal
@@ -84,10 +84,10 @@ export class PspOperationalConfig {
   }
 
   /**
-   * Record-whatever-changed, not a state-machine transition — unlike
-   * `Dispute`'s status, there's no invalid-transition concept here (an
-   * operator correcting a mistaken `ENABLED` back to `REQUESTED` is a
-   * normal, legitimate edit, not an error). `updatedBy` is mandatory —
+   * Record-whatever-changed, rather than a state-machine transition —
+   * unlike `Dispute`'s status, there's no invalid-transition concept here
+   * (an operator correcting a mistaken `ENABLED` back to `REQUESTED` is a
+   * normal, legitimate edit rather than an error). `updatedBy` is mandatory —
    * same "who/when" audit posture as `MerchantEntity.sanctionsReviewedBy`/
    * `sanctionsReviewedAt`, applied here because this registry only exists
    * to answer "what's the status and who last confirmed it," and an

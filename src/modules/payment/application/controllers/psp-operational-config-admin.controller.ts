@@ -38,7 +38,7 @@ class UpsertPspOperationalConfigDto {
   @IsString()
   notes?: string;
 
-  @ApiPropertyOptional({ description: 'ISO 8601 — when this status was last actually confirmed with the PSP, not just recorded here.' })
+  @ApiPropertyOptional({ description: 'ISO 8601 — when this status was last actually confirmed with the PSP, beyond just recorded here.' })
   @IsOptional()
   @IsISO8601()
   lastVerifiedAt?: string;

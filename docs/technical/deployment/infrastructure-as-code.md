@@ -62,7 +62,9 @@ application (`Deployment`, `Service`, the app's own `HPA`, its
 `NetworkPolicy`, its `ConfigMap`, its `CronJob`s) stays in `k8s/`,
 applied via `kubectl`, never through Terraform's Kubernetes/Helm
 provider — infrastructure provisioning and application deployment stay
-in separate states on purpose.
+in separate states on purpose. See
+[`../../adr/0008-terraform-kubernetes-infrastructure-boundary.md`](../../adr/0008-terraform-kubernetes-infrastructure-boundary.md)
+for why, and what this ruled out.
 
 ## Current status: written and validated, never run
 

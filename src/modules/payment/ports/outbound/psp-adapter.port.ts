@@ -147,8 +147,8 @@ export interface PSPChargeResponse {
    * Pay) rather than a typed-in card — a different authentication/
    * cryptogram flow with a genuinely higher real-world authorization
    * rate, read from the PSP's own response the same "ingest the PSP's
-   * own signal" posture as `networkTokenized` above, not a claim this
-   * platform computes itself. Real Stripe exposes this at
+   * own signal" posture as `networkTokenized` above, rather than a claim
+   * this platform computes itself. Real Stripe exposes this at
    * `charges.data[0].payment_method_details.type` (`'card'` either
    * way) plus `.card.wallet?.type` (`'apple_pay'`/`'google_pay'`/
    * `'link'`, absent entirely for a typed-in card — absence there, not
@@ -338,8 +338,8 @@ export abstract class PSPAdapterPort {
    * equivalent stage at all, so this is never called for a Stripe-routed
    * dispute). `StripePSPAdapter`'s implementation throws rather than
    * silently no-op-ing — a caller reaching it is a real bug (a Stripe
-   * dispute should never get far enough to call this), not a case to
-   * handle gracefully.
+   * dispute should never get far enough to call this) rather than a case
+   * to handle gracefully.
    */
   abstract respondToPreArbitration(
     pspDisputeId: string,

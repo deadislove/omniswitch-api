@@ -552,7 +552,7 @@ methodology:
 | p99 latency | — | 788.5ms | 2,618.1ms | 9,416.8ms |
 | CPU, average | not measured (wrong PID — see below) | not measured | not measured | 70.69% |
 
-Run 1's failures traced to a real but environmental cause, not a code
+Run 1's failures traced to a real but environmental cause rather than a code
 defect: `docker inspect` showed `RestartCount` incremented by one during
 this run, with a clean `ExitCode=0`/`OOMKilled=false` and no error log
 at all immediately before the restart — the container was recreated by
@@ -573,15 +573,15 @@ on the host increasing" — see above) — not re-litigated here beyond
 noting the recurrence.
 
 Run 4 is where that same accumulating contention finally cost
-successes, not just latency: 1,868 requests hit Artillery's client-side
+successes, beyond just latency: 1,868 requests hit Artillery's client-side
 timeout (response times clustering at 9,999–10,002ms, i.e. the timeout
-firing, not a real 10-second server response). CPU averaged 70.69% —
+firing rather than a real 10-second server response). CPU averaged 70.69% —
 measured correctly this time (PID 7, the actual
 `node dist/main.js` process; Runs 1–3 above were accidentally measured
 against PID 1, `dumb-init`, which is why their jiffies read as flat
 zero and aren't reported) — well above every prior steady-state figure
 in this section (23–33%) and corroborates genuine, severe contention
-by Run 4, not a measurement artifact.
+by Run 4, rather than a measurement artifact.
 
 **Conclusion**: no success-rate regression attributable to the
 `@types/node`/`stripe` bump specifically — Runs 2–3 reproduce the
@@ -842,11 +842,11 @@ charge path.
 (built from the real production Dockerfile target) as Findings #1–2, with
 `RATE_LIMIT_MAX`/`AUTH_LOGIN_RATE_LIMIT`/`CHARGE_RATE_LIMIT_MAX` raised for
 the run (same reasoning as those findings — this measures the app's own
-path, not the rate limiter). 20 merchants, same warm-up/ramp/sustained-load
+path, independent of the rate limiter). 20 merchants, same warm-up/ramp/sustained-load
 phases as `artillery-config.yml`. Two scenarios at equal weight in the
 *same* run — a charge with a surcharge (10bps of the base amount,
 comfortably under every configured cap, so this measures the validation
-path's cost, not the rejection path's) and a charge with no surcharge at
+path's cost rather than the rejection path's) and a charge with no surcharge at
 all — isolates the comparison from run-to-run variance a separate run per
 scenario would otherwise confound.
 
@@ -883,7 +883,7 @@ one run: the legacy unbounded list (no params), the new paginated list
 
 **First run, right after a fresh container start**: 223 of 500 virtual
 users failed (`vusers.failed`), including real `500`s and
-`ERR_SOCKET_TIMEOUT`s — not only on the unbounded-list scenario itself.
+`ERR_SOCKET_TIMEOUT`s — and not only on the unbounded-list scenario itself.
 The API logs showed the actual cause: `Connection terminated due to
 connection timeout` from `pg-pool`. The unbounded query holds its
 checked-out connection for as long as the ~9,700-row scan + JSON
@@ -891,9 +891,9 @@ serialization takes; under concurrent load, enough requests queue up
 waiting for a free connection from the pool (`DB_POOL_MAX`) that some
 time out — and because the pool is a shared resource, this starved
 *other* endpoints' requests too (the paginated-list and detail-lookup
-scenarios both show real `500`s/timeouts in this run, not just the
+scenarios both show real `500`s/timeouts in this run, beyond just the
 unbounded one). This is a genuine, concurrency-triggered resource
-exhaustion risk, not a one-off fluke — it reproduced on the very first
+exhaustion risk rather than a one-off fluke — it reproduced on the very first
 concurrent run against a cold container.
 
 **Second run, same config, warm container** (OS page cache / Postgres
@@ -914,12 +914,12 @@ same direction: the unbounded endpoint wasn't just slower, it was a
 real concurrent-load failure mode (connection-pool exhaustion bleeding
 into unrelated requests) that pagination removes for any caller that
 adopts it — confirming the original motivation for this feature was a
-real, not theoretical, problem. `GET /admin/merchants` with zero params
+real problem rather than a theoretical one. `GET /admin/merchants` with zero params
 is kept for backward compatibility (see
 `docs/business-domain/merchants.md`'s "Merchant directory" section) and
 still
 carries this exact risk — migrating existing callers to pass `limit`
-is the actual fix, not just the new path existing.
+is the actual fix; the new path existing alone isn't enough.
 
 ## What this doesn't cover
 

@@ -120,7 +120,7 @@ settlement currency before escalating it the same way as an amount
 discrepancy. `COMPARISON_ERROR` means one payment's comparison itself
 threw during the run (isolated per-payment so it doesn't fail the
 whole provider's run) — treat it as a code/data defect on that specific
-payment, not a settlement discrepancy. Escalate the rest to
+payment, rather than a settlement discrepancy. Escalate the rest to
 finance/on-call engineering per your organization's process; this
 document doesn't prescribe one (see the Req 12 gap noted above).
 `POST /api/v1/admin/reconciliation/run` re-runs on demand once you

@@ -78,7 +78,7 @@ instead; for a guided onboarding path through both, see
   payments all have a real mechanism built now — this covers what's
   still only partly done in each, plus the business framing throughout;
   also tracks debit network routing (Durbin Amendment / Regulation II)
-  as a pre-launch business action item, not an engineering gap
+  as a pre-launch business action item rather than an engineering gap
 
 ## Client SDKs
 

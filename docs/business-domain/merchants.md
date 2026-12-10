@@ -297,12 +297,12 @@ a choice rather than an oversight.
 unbounded listing — every merchant, every call, no limit. That was fine
 at onboarding-era merchant counts; it stopped being fine once this
 project's own e2e history alone had accumulated thousands of merchant
-rows (confirmed, not assumed — see
+rows (confirmed rather than assumed — see
 `docs/technical/tests/load-testing.md` Finding #9, including a real
 `pg-pool` connection-timeout failure under concurrent load against the
-unbounded path, not just a slower response).
+unbounded path, beyond just a slower response).
 
-**The fix had to be additive, not a silent default change.** The
+**The fix had to be additive rather than a silent default change.** The
 obvious fix — default to a filtered, paginated page — would have broken
 every existing caller (14 e2e spec files, 24 call sites, counted
 directly) that
@@ -314,7 +314,7 @@ keeps the exact original behavior (unbounded, `createdAt` descending);
 Existing callers are unaffected; new callers (or the zero-param path's
 future callers, once migrated) get the fix.
 
-**The pagination cursor is `merchantId`, not the internal `id`.** This
+**The pagination cursor is `merchantId`, instead of the internal `id`.** This
 system already had five keyset-paginated query methods
 (`MerchantService.findActiveAutoManagedBatch()` and four siblings,
 each backing a different scheduled sweep), all cursoring on the
@@ -330,7 +330,7 @@ cursor (`merchant.entity.ts`'s `@Index(['merchantId'], { unique: true })`
 — unique and indexed, same as `id`), so the new admin-list method
 cursors on that instead.
 
-**The five existing sweep methods were refactored too, not left as
+**The five existing sweep methods were refactored too, instead of being left as
 five copies next to a sixth.** All five had the exact same three lines
 (`andWhere cursor > :after`, `orderBy cursor ASC`, `take(limit)`)
 duplicated with only the cursor column and the preceding filter
@@ -342,7 +342,7 @@ copies still sitting next to it. Since this touches query logic shared
 by `RiskTieringService`/`ChargebackMonitoringService`/
 `SanctionsScreeningSweepService`/`MerchantStatementService`/
 `TaxForm1099KService`'s own scheduled sweeps, their full existing e2e
-coverage was re-run after the refactor, not just the new endpoint's own
+coverage was re-run after the refactor, beyond just the new endpoint's own
 tests.
 
 **`GET /admin/merchants/:merchantId` deliberately does not reuse
@@ -369,7 +369,7 @@ building the above: this system had no field anywhere for the
 genuinely-needed-but-not-business-logic context an operator
 accumulates about a merchant relationship — who the account contact
 is, what special terms were negotiated, past known issues. Deliberately
-one free-form text field, not separate structured categories (contact/
+one free-form text field, instead of separate structured categories (contact/
 terms/incident) — same "minimize scope now, add structure later only if
 a concrete need shows up" posture as the legal-hold field in
 `../compliance/data-retention.md`. The "who/when" audit pair follows

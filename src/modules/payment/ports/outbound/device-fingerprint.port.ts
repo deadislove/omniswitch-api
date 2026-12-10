@@ -5,10 +5,10 @@
  * 0-100 score plus named flags for *why*, deliberately wide enough (score +
  * flags + metadata) that a future adapter swap (self-hosted → a commercial-
  * grade vendor, once a measured false-negative rate justifies the cost)
- * only has to map onto this same shape, not force a redesign of the caller.
- * That swap does reset per-device history — a new adapter computes
- * fingerprint IDs differently — a known limitation to plan around, not
- * solved by this port's own abstraction.
+ * only has to map onto this same shape, without forcing a redesign of
+ * the caller. That swap does reset per-device history — a new adapter
+ * computes fingerprint IDs differently — a known limitation to plan
+ * around, since this port's own abstraction doesn't solve it.
  *
  * Same "single external call, Mock vs real adapter selected via an env var"
  * shape as `KYCProviderPort`/`FXRateProviderPort` — selected via

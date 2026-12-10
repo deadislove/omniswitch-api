@@ -270,8 +270,8 @@ export class PaymentEntity {
   /**
    * Which `evaluateFraudSignals()` rules fired (e.g.
    * `DEVICE_VELOCITY_FIVEMIN_HIGH`, `HEADLESS_BROWSER_SUSPECTED`) — stored
-   * independently of `riskScore` so an auditor can see *why*, not just the
-   * blended number. See `PaymentAggregate._fraudSignalFlags`'s own
+   * independently of `riskScore` so an auditor can see *why*, beyond just
+   * the blended number. See `PaymentAggregate._fraudSignalFlags`'s own
    * docblock for why this is still independently recorded even though
    * (unlike `pspRiskSignal`) its score contribution is blended in.
    */
@@ -295,14 +295,14 @@ export class PaymentEntity {
    * Consumer-facing card-fee add-on, in the same currency as
    * `amountMinorUnits`/`currencyCode` (surcharge never carries its own
    * currency — see `ChargePaymentDto.surchargeAmount`'s own docblock).
-   * Nullable because most payments have no surcharge at all, not because
-   * of a per-PSP gate. See `PaymentAggregate._surchargeAmount`'s own
+   * Nullable because most payments have no surcharge at all — it's not
+   * gated per PSP. See `PaymentAggregate._surchargeAmount`'s own
    * docblock for the full booking/scope rationale.
    */
   @Column({ name: 'surcharge_amount_minor_units', type: 'bigint', nullable: true })
   surchargeAmountMinorUnits?: string;
 
-  /** See `PaymentAggregate._surchargeDisclosureAcknowledged`'s own docblock — an attestation, not a validated fact. */
+  /** See `PaymentAggregate._surchargeDisclosureAcknowledged`'s own docblock — an attestation rather than a validated fact. */
   @Column({ name: 'surcharge_disclosure_acknowledged', type: 'boolean', nullable: true })
   surchargeDisclosureAcknowledged?: boolean;
 

@@ -107,9 +107,9 @@ back with no params, and this endpoint predates filtering/pagination
 entirely. See
 [`../../business-domain/merchants.md`'s "Merchant directory" section](../../business-domain/merchants.md#merchant-directory-list-detail-pagination)
 for why defaulting this path to a filtered/paginated page would have
-been a real regression, not a pure extension — and why the unbounded
+been a real regression rather than a pure extension — and why the unbounded
 form is also a genuine scalability/stability liability at this
-project's own accumulated merchant count (confirmed, not theorized —
+project's own accumulated merchant count (confirmed rather than theorized —
 see `docs/technical/tests/load-testing.md` Finding #9).
 
 **Called with at least one of the params below**: switches to the new
@@ -137,16 +137,16 @@ pure lookup.
 
 Free-form operator notes — account contact, special terms negotiated,
 past known issues/escalations. Deliberately unstructured (one text
-field, not separate "contact"/"terms"/"incident" fields) — see
+field, instead of separate "contact"/"terms"/"incident" fields) — see
 [`../../business-domain/merchants.md`'s "Merchant directory" section](../../business-domain/merchants.md#merchant-directory-list-detail-pagination).
 Replaces the previous value entirely — this is a `PATCH` in the sense
-of "update this one field," not an append.
+of "update this one field," never an append.
 
 **Body**: `{ notes: string }` (required, max 5000 chars).
 
 **Response `200`**: full merchant summary — `operationalNotes`/
 `operationalNotesUpdatedBy`/`operationalNotesUpdatedAt` (`updatedBy` is
-derived from the caller's own `merchantId`, not accepted in the body —
+derived from the caller's own `merchantId`, never accepted in the body —
 same convention as `PATCH .../sanctions-review`). These three fields
 also appear on both `GET /admin/merchants` and the detail endpoint
 above — same DTO, same ADMIN-only trust boundary as every other field
